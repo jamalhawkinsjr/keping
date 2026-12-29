@@ -1,6 +1,12 @@
 import Foundation
+import ImageIO
 import UIKit
 import Vision
+
+struct OCRTextBlock: Equatable, Sendable {
+    var text: String
+    var boundingBox: CGRect
+}
 
 struct ParsedReceiptLineItem: Identifiable, Equatable, Sendable {
     var id: UUID = UUID()
@@ -44,12 +50,18 @@ final class ReceiptParserService: Sendable {
             throw ReceiptParserError.invalidImage
         }
 
-        let lines = try await recognizeTextLines(from: cgImage)
-        guard !lines.isEmpty else {
+        let orientation = Self.cgImageOrientation(from: image.imageOrientation)
+        let blocks = try await recognizeTextBlocks(from: cgImage, orientation: orientation)
+        guard !blocks.isEmpty else {
             throw ReceiptParserError.noTextDetected
         }
 
-        return parseLines(lines)
+        return parseBlocks(blocks)
+    }
+
+    func parseBlocks(_ blocks: [OCRTextBlock]) -> ParsedReceiptData {
+        let reconstructedLines = reconstructVisualRows(from: blocks)
+        return parseLines(reconstructedLines)
     }
 
     func parseLines(_ lines: [String]) -> ParsedReceiptData {
@@ -60,8 +72,8 @@ final class ReceiptParserService: Sendable {
         let merchant = extractMerchant(from: lines)
         let walletHint = detectWalletHint(from: rawText)
         let categoryHint = detectCategoryHint(from: rawText, merchant: merchant, type: type)
-        let taxAmount = extractCharge(from: lines, keywords: ["pb1", "ppn", "pajak", "tax", "vat"])
-        let serviceAmount = extractCharge(from: lines, keywords: ["service charge", "service", "layanan", "biaya layanan"])
+        let taxAmount = extractCharge(from: lines, keywords: ["pb1", "pb 1", "ppn", "pajak", "tax", "vat"])
+        let serviceAmount = extractCharge(from: lines, keywords: ["service charge", "service", "layanan", "biaya layanan", "svc"])
         let lineItems = extractLineItems(from: lines)
 
         return ParsedReceiptData(
@@ -79,7 +91,50 @@ final class ReceiptParserService: Sendable {
         )
     }
 
-    private func recognizeTextLines(from cgImage: CGImage) async throws -> [String] {
+    func reconstructVisualRows(from blocks: [OCRTextBlock]) -> [String] {
+        let cleaned = blocks
+            .map { OCRTextBlock(text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines), boundingBox: $0.boundingBox) }
+            .filter { !$0.text.isEmpty }
+
+        // Vision boundingBox uses normalized bottom-left origin (larger midY = higher on page)
+        let sortedTopToBottom = cleaned.sorted { lhs, rhs in
+            if abs(lhs.boundingBox.midY - rhs.boundingBox.midY) > 0.005 {
+                return lhs.boundingBox.midY > rhs.boundingBox.midY
+            }
+            return lhs.boundingBox.minX < rhs.boundingBox.minX
+        }
+
+        var rows: [[OCRTextBlock]] = []
+        for block in sortedTopToBottom {
+            let blockMidY = block.boundingBox.midY
+            let blockHeight = max(block.boundingBox.height, 0.012)
+
+            if let matchingRowIndex = rows.firstIndex(where: { row in
+                let avgMidY = row.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(row.count)
+                let avgHeight = row.reduce(0.0) { $0 + max($1.boundingBox.height, 0.012) } / Double(row.count)
+                let tolerance = max(max(blockHeight, avgHeight) * 0.72, 0.014)
+                return abs(blockMidY - avgMidY) <= tolerance
+            }) {
+                rows[matchingRowIndex].append(block)
+            } else {
+                rows.append([block])
+            }
+        }
+
+        return rows
+            .sorted { lhs, rhs in
+                let lhsY = lhs.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(lhs.count)
+                let rhsY = rhs.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(rhs.count)
+                return lhsY > rhsY
+            }
+            .map { row in
+                row.sorted { $0.boundingBox.minX < $1.boundingBox.minX }
+                    .map(\.text)
+                    .joined(separator: " ")
+            }
+    }
+
+    private func recognizeTextBlocks(from cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> [OCRTextBlock] {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let request = VNRecognizeTextRequest { request, error in
@@ -88,21 +143,40 @@ final class ReceiptParserService: Sendable {
                         return
                     }
                     let observations = request.results as? [VNRecognizedTextObservation] ?? []
-                    let lines = observations.compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                    continuation.resume(returning: lines)
+                    let blocks: [OCRTextBlock] = observations.compactMap { obs in
+                        guard let text = obs.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines),
+                              !text.isEmpty else {
+                            return nil
+                        }
+                        return OCRTextBlock(text: text, boundingBox: obs.boundingBox)
+                    }
+                    continuation.resume(returning: blocks)
                 }
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["id-ID", "en-US"]
                 request.usesLanguageCorrection = true
 
-                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
                 do {
                     try handler.perform([request])
                 } catch {
                     continuation.resume(throwing: error)
                 }
             }
+        }
+    }
+
+    private static func cgImageOrientation(from uiOrientation: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch uiOrientation {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        case .upMirrored: return .upMirrored
+        case .downMirrored: return .downMirrored
+        case .leftMirrored: return .leftMirrored
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return .up
         }
     }
 
@@ -156,7 +230,7 @@ final class ReceiptParserService: Sendable {
             ("Belanja Harian", ["indomaret", "alfamart", "alfamidi", "superindo", "hypermart", "transmart", "ranch market", "hero", "tokopedia", "shopee", "blibli", "lazada", "minimarket", "supermarket"]),
             ("Transportasi", ["grab", "gojek", "goride", "gocar", "bluebird", "pertamina", "shell", "bp-akr", "spbu", "bensin", "bbm", "kai", "commuter", "mrt", "transjakarta", "parkir", "tol", "e-toll"]),
             ("Tagihan & Utilitas", ["pln", "token listrik", "listrik", "pdam", "indihome", "biznet", "first media", "telkomsel", "indosat", "xl axiata", "tri", "by.u", "bpjs", "internet", "pascabayar"]),
-            ("Makan & Minum", ["kopi", "coffee", "starbucks", "fore", "kenangan", "janji jiwa", "kfc", "mcdonald", "mcd", "hokben", "solaria", "marugame", "bakmi", "sate", "padang", "warteg", "warung", "resto", "restaurant", "cafe", "bakery", "roti", "gofood", "grabfood", "shopeefood"]),
+            ("Makan & Minum", ["kopi", "coffee", "starbucks", "fore", "kenangan", "janji jiwa", "kfc", "mcdonald", "mcd", "hokben", "solaria", "marugame", "bakmi", "sate", "padang", "warteg", "warung", "resto", "restaurant", "cafe", "bar", "latte", "tea", "chocolate", "bakery", "roti", "gofood", "grabfood", "shopeefood"]),
             ("Kesehatan", ["apotek", "kimia farma", "guardian", "watsons", "halodoc", "rumah sakit", "klinik", "dokter", "farmasi", "laboratorium"]),
             ("Hiburan", ["xxi", "cgv", "cinepolis", "netflix", "spotify", "youtube", "disney", "steam", "playstation", "nintendo", "karaoke", "tiket.com"])
         ]
@@ -191,10 +265,14 @@ final class ReceiptParserService: Sendable {
     private func extractLineItems(from lines: [String]) -> [ParsedReceiptLineItem] {
         let skipKeywords = [
             "total", "subtotal", "sub total", "grand total", "bayar", "tunai", "cash",
-            "kembalian", "change", "pb1", "ppn", "pajak", "tax", "service", "layanan",
-            "diskon", "discount", "potongan", "voucher", "qris", "debit", "kredit",
-            "berhasil", "admin", "biaya"
+            "kembalian", "change", "pb1", "pb 1", "ppn", "pajak", "tax", "vat", "service",
+            "layanan", "diskon", "discount", "potongan", "voucher", "qris", "debit", "kredit",
+            "berhasil", "admin", "biaya", "telp", "phone", "fax", "p:", "jl.", "jalan",
+            "tower", "blok", "table", "meja", "serve by", "kasir", "cashier", "customer",
+            "pre-settlement", "settlement", "invoice", "receipt", "bill", "time", "tanggal",
+            "rounding", "pembulatan", "dpp", "net"
         ]
+        let dateOrTimeRegex = try? NSRegularExpression(pattern: #"\b\d{1,2}[/\-]\d{1,2}[/\-]20\d{2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"#)
         let itemRegex = try? NSRegularExpression(
             pattern: #"^(.+?)\s+(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{4,9}(?:[.,]\d{1,2}|,-)?)$"#,
             options: [.caseInsensitive]
@@ -205,19 +283,45 @@ final class ReceiptParserService: Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = trimmed.lowercased()
             guard !skipKeywords.contains(where: { lower.contains($0) }) else { continue }
+            if dateOrTimeRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil {
+                continue
+            }
             guard let match = itemRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
                   let nameRange = Range(match.range(at: 1), in: trimmed),
                   let priceRange = Range(match.range(at: 2), in: trimmed) else {
                 continue
             }
 
-            let name = String(trimmed[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard name.count >= 2, name.rangeOfCharacter(from: .letters) != nil else { continue }
-            if let price = CurrencyFormatter.parseIDR(String(trimmed[priceRange])), price >= 1_000 && price <= 50_000_000 {
-                items.append(ParsedReceiptLineItem(name: name, amount: price))
+            let rawPrice = String(trimmed[priceRange])
+            let hasSeparator = rawPrice.contains(".") || rawPrice.contains(",")
+            guard let price = CurrencyFormatter.parseIDR(rawPrice), price >= 1_000 && price <= 50_000_000 else {
+                continue
             }
+            // Reject phone/reference numbers without separator that do not look like IDR prices
+            if !hasSeparator && Int(price) % 50 != 0 {
+                continue
+            }
+
+            let rawName = String(trimmed[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanedName = normalizeItemName(rawName)
+            guard cleanedName.count >= 2, cleanedName.rangeOfCharacter(from: .letters) != nil else { continue }
+
+            items.append(ParsedReceiptLineItem(name: cleanedName, amount: price))
         }
         return items
+    }
+
+    private func normalizeItemName(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let regex = try? NSRegularExpression(pattern: #"^(\d{1,2})\s*[xX]?\s+(.+)$"#),
+           let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+           let qtyRange = Range(match.range(at: 1), in: trimmed),
+           let titleRange = Range(match.range(at: 2), in: trimmed) {
+            let qty = Int(trimmed[qtyRange]) ?? 1
+            let title = String(trimmed[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return qty > 1 ? "\(qty)x \(title)" : title
+        }
+        return trimmed
     }
 
     private func extractAmount(from lines: [String]) -> Double? {

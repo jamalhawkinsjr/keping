@@ -92,6 +92,55 @@ final class KepingCoreTests: XCTestCase {
         XCTAssertEqual(parsed.lineItems.count, 2)
     }
 
+    func testTwoColumnRestaurantReceiptOCRReconstructsAllItemsAndCharges() {
+        // Simulates Apple Vision returning left column and right column as separate observations with slight paper tilt
+        let blocks: [OCRTextBlock] = [
+            OCRTextBlock(text: "COSTÉSS", boundingBox: CGRect(x: 0.30, y: 0.72, width: 0.30, height: 0.04)),
+            OCRTextBlock(text: "cafe & bar", boundingBox: CGRect(x: 0.38, y: 0.68, width: 0.16, height: 0.02)),
+            OCRTextBlock(text: "P: 021-5799 8268", boundingBox: CGRect(x: 0.34, y: 0.58, width: 0.24, height: 0.02)),
+            OCRTextBlock(text: "Time", boundingBox: CGRect(x: 0.11, y: 0.50, width: 0.10, height: 0.02)),
+            OCRTextBlock(text: "15/12/2026 21:38:36", boundingBox: CGRect(x: 0.52, y: 0.50, width: 0.28, height: 0.02)),
+            OCRTextBlock(text: "Pre-settlement Bill", boundingBox: CGRect(x: 0.18, y: 0.42, width: 0.52, height: 0.025)),
+            // Left column items
+            OCRTextBlock(text: "1 Milo Dinosaur", boundingBox: CGRect(x: 0.11, y: 0.36, width: 0.25, height: 0.02)),
+            OCRTextBlock(text: "1 Ice Chocolate", boundingBox: CGRect(x: 0.11, y: 0.335, width: 0.25, height: 0.02)),
+            OCRTextBlock(text: "1 lychee tea", boundingBox: CGRect(x: 0.11, y: 0.31, width: 0.20, height: 0.02)),
+            OCRTextBlock(text: "2 Lemon Tea", boundingBox: CGRect(x: 0.11, y: 0.285, width: 0.20, height: 0.02)),
+            OCRTextBlock(text: "1 Hazelnut Latte", boundingBox: CGRect(x: 0.11, y: 0.26, width: 0.26, height: 0.02)),
+            // Right column prices (returned separately by Vision, slightly tilted)
+            OCRTextBlock(text: "55.000", boundingBox: CGRect(x: 0.72, y: 0.357, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "45.000", boundingBox: CGRect(x: 0.72, y: 0.332, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "40.000", boundingBox: CGRect(x: 0.72, y: 0.307, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "70.000", boundingBox: CGRect(x: 0.72, y: 0.282, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "45.000", boundingBox: CGRect(x: 0.72, y: 0.257, width: 0.12, height: 0.02)),
+            // Totals section (left & right separate)
+            OCRTextBlock(text: "Service Charge", boundingBox: CGRect(x: 0.11, y: 0.22, width: 0.22, height: 0.02)),
+            OCRTextBlock(text: "25.500", boundingBox: CGRect(x: 0.72, y: 0.217, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "Subtotal", boundingBox: CGRect(x: 0.11, y: 0.195, width: 0.14, height: 0.02)),
+            OCRTextBlock(text: "280.500", boundingBox: CGRect(x: 0.71, y: 0.192, width: 0.13, height: 0.02)),
+            OCRTextBlock(text: "PB1 10%", boundingBox: CGRect(x: 0.11, y: 0.17, width: 0.14, height: 0.02)),
+            OCRTextBlock(text: "28.050", boundingBox: CGRect(x: 0.72, y: 0.167, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "TOTAL", boundingBox: CGRect(x: 0.11, y: 0.145, width: 0.12, height: 0.02)),
+            OCRTextBlock(text: "308.550", boundingBox: CGRect(x: 0.71, y: 0.142, width: 0.13, height: 0.02))
+        ]
+
+        let parsed = ReceiptParserService.shared.parseBlocks(blocks)
+        XCTAssertEqual(parsed.merchant, "COSTÉSS")
+        XCTAssertEqual(parsed.amount, 308_550)
+        XCTAssertEqual(parsed.serviceChargeAmount, 25_500)
+        XCTAssertEqual(parsed.taxAmount, 28_050)
+        XCTAssertEqual(parsed.suggestedCategoryHint, "Makan & Minum")
+        XCTAssertEqual(parsed.lineItems.count, 5)
+        XCTAssertEqual(parsed.lineItems.map(\.name), [
+            "Milo Dinosaur",
+            "Ice Chocolate",
+            "lychee tea",
+            "2x Lemon Tea",
+            "Hazelnut Latte"
+        ])
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [55_000, 45_000, 40_000, 70_000, 45_000])
+    }
+
     func testSplitBillAndSettlementPreservesAnalytics() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
