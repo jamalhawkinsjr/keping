@@ -1,6 +1,5 @@
 import AppIntents
 import UIKit
-import UniformTypeIdentifiers
 
 struct LogScreenshotIntent: AppIntent {
     static var title: LocalizedStringResource = "Catat Screenshot Transaksi"
@@ -10,7 +9,7 @@ struct LogScreenshotIntent: AppIntent {
     @Parameter(
         title: "Screenshot Transaksi",
         description: "Gambar hasil Take Screenshot atau foto struk.",
-        supportedTypeIdentifiers: [UTType.image.identifier]
+        supportedTypeIdentifiers: ["public.image"]
     )
     var screenshot: IntentFile?
 
