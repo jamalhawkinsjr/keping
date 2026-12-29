@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Keping</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.keping.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>financetracker</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Keping memerlukan akses kamera untuk memotret struk belanja dan membacanya secara lokal di perangkat Anda.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Keping memerlukan akses galeri untuk memilih foto struk atau screenshot bukti transaksi.</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>Keping memerlukan izin notifikasi untuk mengirim pengingat jatuh tempo tagihan kartu kredit.</string>
+</dict>
+</plist>
