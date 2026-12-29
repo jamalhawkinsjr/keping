@@ -331,6 +331,8 @@ final class ReceiptParserService: Sendable {
             "total pembayaran",
             "total transaksi",
             "total tagihan",
+            "total belanja",
+            "harga jual",
             "nominal transfer",
             "jumlah transfer",
             "total",
@@ -357,11 +359,14 @@ final class ReceiptParserService: Sendable {
             }
         }
 
+        let excludedFallbackKeywords = ["tunai", "cash", "kembalian", "kembali", "change", "saldo", "sisa saldo"]
         let currencyPattern = #"(?:rp|idr)\.?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2}|,-)?|\d{3,12})"#
         let currencyRegex = try? NSRegularExpression(pattern: currencyPattern, options: [.caseInsensitive])
         var currencyCandidates: [Double] = []
 
         for line in lines {
+            let lower = line.lowercased()
+            if excludedFallbackKeywords.contains(where: { lower.contains($0) }) { continue }
             if let matches = currencyRegex?.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
                 for match in matches {
                     if let range = Range(match.range(at: 1), in: line),
@@ -379,6 +384,8 @@ final class ReceiptParserService: Sendable {
 
         var fallbackCandidates: [Double] = []
         for line in lines {
+            let lower = line.lowercased()
+            if excludedFallbackKeywords.contains(where: { lower.contains($0) }) { continue }
             if let value = firstValidAmount(in: line, regex: regex), value >= 500 && value <= 1_000_000_000 {
                 fallbackCandidates.append(value)
             }
@@ -482,6 +489,8 @@ final class ReceiptParserService: Sendable {
             "dana masuk",
             "transfer masuk",
             "kredit masuk",
+            "masuk ke rekening",
+            "berhasil diterima",
             "cashback masuk",
             "refund berhasil"
         ]
@@ -493,11 +502,13 @@ final class ReceiptParserService: Sendable {
 
     private func extractMerchant(from lines: [String]) -> String {
         let labelPrefixes = [
+            "nama merchant",
             "merchant",
             "kepada",
             "penerima",
             "tujuan",
-            "nama merchant",
+            "pengirim",
+            "dari:",
             "toko",
             "ke:"
         ]
