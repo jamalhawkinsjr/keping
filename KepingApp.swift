@@ -6,6 +6,8 @@ struct KepingApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var navigation = AppNavigationViewModel()
 
+    private static let isUITestDemo = CommandLine.arguments.contains("-UITestSeedDemoData")
+
     private let modelContainer: ModelContainer = {
         let schema = Schema([
             Wallet.self,
@@ -13,7 +15,7 @@ struct KepingApp: App {
             Transaction.self,
             RecurringTransaction.self
         ])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITestDemo)
         do {
             return try ModelContainer(for: schema, configurations: [configuration])
         } catch {
@@ -28,6 +30,9 @@ struct KepingApp: App {
                 .onAppear {
                     let context = modelContainer.mainContext
                     DefaultDataSeeder.seedIfNeeded(context: context)
+                    if Self.isUITestDemo {
+                        DefaultDataSeeder.seedScreenshotDemoIfNeeded(context: context)
+                    }
                     RecurringTransactionService.processDueTransactions(in: context)
                     navigation.consumePendingScanIfNeeded()
                 }

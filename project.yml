@@ -21,8 +21,11 @@ targets:
         excludes:
           - Widgets/**
           - KepingTests/**
+          - KepingUITests/**
+          - docs/**
           - project.yml
           - Info.plist
+          - README.md
           - .git/**
           - .github/**
           - .gitignore
@@ -66,3 +69,16 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.keping.app.tests
         GENERATE_INFOPLIST_FILE: YES
+
+  KepingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: KepingUITests
+    dependencies:
+      - target: Keping
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keping.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Keping
