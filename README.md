@@ -4,7 +4,7 @@
 
 # keping
 
-Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun penuh dengan framework native Apple (**SwiftUI**, **SwiftData**, **Swift Charts**, **Apple Vision**, **AppIntents**, **PDFKit**, dan **WidgetKit**), berjalan 100% offline tanpa library eksternal, dan terkunci pada format **Rupiah (IDR)**.
+Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun penuh menggunakan framework native Apple (**SwiftUI**, **SwiftData**, **Swift Charts**, **Apple Vision**, **AppIntents**, **PDFKit**, dan **WidgetKit**), berjalan 100% offline tanpa library eksternal, dan terkunci pada format **Rupiah (IDR)**.
 
 [![iOS Build & Test](https://github.com/jamalhawkinsjr/keping/actions/workflows/ios-ci.yml/badge.svg)](https://github.com/jamalhawkinsjr/keping/actions/workflows/ios-ci.yml)
 
@@ -16,55 +16,64 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/01-dashboard.png" alt="Dashboard Keping" width="240" /> | <img src="docs/screenshots/02-transaksi.png" alt="Daftar Transaksi Keping" width="240" /> | <img src="docs/screenshots/03-analitik.png" alt="Analitik dan Grafik Keping" width="240" /> |
 
-| Pengaturan | Tambah Transaksi |
+| Pengaturan | Split Bill & Talangan |
 | :---: | :---: |
-| <img src="docs/screenshots/04-pengaturan.png" alt="Pengaturan Keping" width="240" /> | <img src="docs/screenshots/05-tambah-transaksi.png" alt="Form Tambah Transaksi Keping" width="240" /> |
+| <img src="docs/screenshots/04-pengaturan.png" alt="Pengaturan Keping" width="240" /> | <img src="docs/screenshots/05-split-bill.png" alt="Split Bill dan Talangan Keping" width="240" /> |
 
 ---
 
 ## Fitur Utama
 
 ### 1. Dompet, Rekonsiliasi Saldo & Kartu Kredit
-- Mendukung banyak dompet sekaligus: **Tunai**, **Rekening Bank**, **E-Wallet**, **Tabungan**, dan **Kartu Kredit** lengkap dengan SF Symbols, warna, saldo awal, serta opsi *Kecualikan dari Total Net Worth*.
-- **Siklus Kartu Kredit:** Pencatatan **Limit Kredit** dengan indikator rasio pemakaian, **Tanggal Cetak Tagihan**, **Tanggal Jatuh Tempo**, pengingat notifikasi lokal otomatis pada **H-3** dan **Hari H**, serta tombol **Bayar Tagihan** (mencatat transfer dari rekening ke kartu kredit).
-- **Rekonsiliasi Saldo:** Masukkan saldo aktual rekening asli dari halaman detail dompet; Keping menghitung selisihnya dan mencatat transaksi penyesuaian otomatis tanpa merusak riwayat sebelumnya.
+- Kelola banyak dompet sekaligus: **Tunai**, **Rekening Bank**, **E-Wallet**, **Tabungan**, dan **Kartu Kredit** dengan SF Symbols, warna, saldo awal, serta opsi *Kecualikan dari Total Net Worth*.
+- **Siklus Kartu Kredit:** Catat **Limit Kredit** dengan indikator rasio pemakaian, **Tanggal Cetak Tagihan**, **Tanggal Jatuh Tempo**, pengingat notifikasi lokal otomatis pada **H-3** dan **Hari H**, serta tombol **Bayar Tagihan** (transfer dari rekening ke kartu kredit).
+- **Rekonsiliasi Saldo:** Masukkan saldo aktual di rekening asli dari halaman detail dompet; Keping menghitung selisihnya dan membuat transaksi penyesuaian otomatis tanpa merusak riwayat sebelumnya.
 
-### 2. Pencatatan Transaksi & Transaksi Berulang
+### 2. Pencatatan Transaksi, Biaya Admin Transfer & Jadwal Berulang
 - **3 Tipe Transaksi:** Pemasukan (*Income*), Pengeluaran (*Expense*), dan **Transfer antar dompet** (tidak dihitung sebagai pemasukan/pengeluaran di analitik).
-- Lengkap dengan nominal Rupiah (`Rp 1.500.000`), kategori, dompet asal/tujuan, tanggal & jam, catatan, serta lampiran foto struk lokal.
-- **Transaksi Berulang:** Jadwal harian, mingguan, bulanan, atau tahunan yang otomatis terbuat saat jatuh tempo ketika aplikasi dibuka.
-- Edit, duplikasi (geser kanan), dan hapus transaksi (geser kiri) dengan pembaruan saldo otomatis.
+- **Biaya Admin pada Transfer:** Kolom opsional biaya admin (misalnya Rp 2.500 BI-FAST atau Rp 6.500) otomatis terpotong dari dompet asal sementara dompet tujuan menerima nominal transfer utuh.
+- **Transaksi Berulang:** Mendukung jadwal harian, mingguan, bulanan, atau tahunan yang otomatis tercatat saat jatuh tempo ketika aplikasi dibuka.
+- Edit, duplikasi (geser kanan), dan hapus transaksi (geser kiri) dengan pembaruan saldo otomatis serta lampiran foto struk lokal.
 
 ### 3. Smart Scan Struk & Screenshot (Offline OCR)
-- Ambil foto langsung dari **Kamera** atau pilih dari **Galeri (`PhotosPicker`)**.
-- Memakai **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate` dan bahasa `id-ID` + `en-US` sepenuhnya secara lokal tanpa koneksi internet.
-- `ReceiptParserService` mengekstrak kandidat **Nominal Total**, **Tanggal & Jam Indonesia**, **Nama Merchant/Tujuan**, serta **Tipe Transaksi**, lalu membuka layar **Review & Simpan** yang sudah terisi otomatis beserta lampiran gambarnya.
+- Ambil foto dari **Kamera** atau pilih dari **Galeri (`PhotosPicker`)**.
+- Menggunakan **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate` dan bahasa `id-ID` + `en-US` sepenuhnya di perangkat tanpa internet.
+- **Auto-Deteksi Lengkap:** `ReceiptParserService` mengekstrak nominal total (membedakan desimal akhir seperti `100.000,00`, `100,000.00`, dan `100.000,-` dari pemisah ribuan `100.000` / `100,000`), tanggal & jam Indonesia, nama merchant, tipe transaksi, hingga **auto-pilih dompet** (`BCA`, `Mandiri`, `BRI`, `BNI`, `GoPay`, `OVO`, `DANA`, `ShopeePay`, `QRIS`) dan **auto-pilih kategori** (`Indomaret`, `Alfamart`, `Grab`, `Gojek`, `PLN`, dan lainnya).
 
-### 4. Otomasi Shortcut (`AppIntents`), Deep Link & WidgetKit
-- **`LogScreenshotIntent`:** Mendukung otomasi **Action Button** atau **Back Tap** (`Take Screenshot` -> `Catat Screenshot Transaksi`) yang langsung membaca screenshot dan membuka layar Review & Simpan.
+### 4. Split Bill & Talangan (Piutang)
+- Scan struk makan bareng langsung ke mode **Split Bill** (daftar item, pajak PB1/PPN, dan *service charge* otomatis dibaca dari struk) atau buat secara manual dari menu `+`.
+- Bagi tiap item ke peserta yang sesuai dengan perhitungan pajak dan *service charge* proporsional.
+- Porsi Anda masuk sebagai **Pengeluaran**, sedangkan porsi teman dicatat sebagai **Talangan / Piutang** yang tampil di Dashboard.
+- Saat teman melunasi, ketuk **Lunas** dan pilih dompet penerima: saldo bertambah otomatis tanpa mengubah statistik pemasukan atau pengeluaran bulanan.
+
+### 5. Otomasi Shortcut (`AppIntents`), Deep Link & WidgetKit
+- **`LogScreenshotIntent`:** Mendukung otomasi **Action Button** atau **Back Tap** (`Take Screenshot` -> `Catat Screenshot Transaksi`) yang langsung membaca screenshot secara offline dan membuka layar Review & Simpan.
 - **Deep Link:** `financetracker://scan-screenshot` dan `financetracker://add-transaction`.
-- **WidgetKit:** Widget Home Screen, Lock Screen, dan **Control Center Widget** (iOS 18+) untuk akses 1 ketukan.
+- **WidgetKit:** Widget Home Screen (dengan logo Keping), Lock Screen, dan **Control Center Widget** (iOS 18+) untuk akses 1 ketukan.
 - Panduan lengkap setup Shortcut tersedia langsung di tab **Pengaturan**.
 
-### 5. Kategori Kustom, Anggaran Bulanan & Analitik
+### 6. Kategori Kustom, Anggaran Bulanan & Analitik
 - Kategori default harian + tambah/edit kategori kustom dengan SF Symbols, warna, dan batas anggaran bulanan.
 - **Anggaran Bulanan:** Progress bar warna semantik (Hijau `<75%`, Kuning `75-99%`, Merah `>=100%`), sisa dana, dan estimasi *daily safe spend*.
-- **Analitik (Swift Charts):** Filter periode *Mingguan, Bulanan, Tahunan, Rentang Kustom* dengan Donut Chart komposisi kategori, Bar Chart tren arus kas, serta ringkasan Pemasukan, Pengeluaran, Net Cashflow, dan Savings Rate.
+- **Analitik (Swift Charts):** Filter periode *Mingguan, Bulanan, Tahunan, Kustom* dengan Donut Chart komposisi kategori, Bar Chart tren arus kas, serta ringkasan Pemasukan, Pengeluaran, Net Cashflow, dan Savings Rate.
 
-### 6. Search, Filter, Export Laporan PDF & Backup JSON
-- Pencarian catatan/kategori/dompet/nominal serta filter berdasarkan tipe, dompet, kategori, dan rentang tanggal.
-- **Export Laporan Keuangan (PDF):** Laporan A4 multi-halaman berlogo Keping dengan pratinjau langsung (`PDFKit`) dan tombol bagikan (`ShareLink`), berisi **1) Ringkasan Eksekutif**, **2) Rekap per Kategori**, dan **3) Rincian Transaksi Lengkap** untuk periode *Mingguan, Bulanan, Tahunan,* atau *Rentang Kustom*.
-- **Backup & Restore JSON Lokal:** Export seluruh database SwiftData ke satu file `.json` melalui *Files* iOS dan pulihkan kapan saja.
+### 7. Export Laporan Keuangan PDF & Backup JSON
+- **Export Laporan PDF (A4):** Laporan rapi multi-halaman lengkap dengan **logo Keping**, pratinjau langsung (`PDFKit`), dan tombol bagikan (`ShareLink`), tersusun atas:
+  1. **Ringkasan Eksekutif** (Pemasukan, Pengeluaran, Arus Kas Bersih, Savings Rate)
+  2. **Rekap per Kategori** dengan proporsi persentase
+  3. **Rincian Transaksi Lengkap** dengan tabel yang otomatis berlanjut antar halaman
+- **Backup & Restore JSON Lokal:** Export seluruh database SwiftData (dompet, kategori, transaksi, jadwal berulang, dan talangan) ke satu file `.json` melalui *Files* iOS dan pulihkan kapan saja.
 
 ---
 
 ## Tech Stack & Arsitektur
 
 - **Minimum OS:** iOS 17.0+ (mendukung Control Center Widget di iOS 18.0+)
-- **UI & Navigasi:** SwiftUI (adaptif Light & Dark Mode)
+- **UI & Navigasi:** SwiftUI (adaptif Light & Dark Mode, locale `id_ID`)
 - **Database Lokal:** SwiftData
 - **Grafik:** Swift Charts
 - **OCR:** Apple Vision
+- **Laporan PDF:** `UIGraphicsPDFRenderer` & `PDFKit`
 - **Otomasi & Widget:** AppIntents & WidgetKit
 - **Arsitektur:** MVVM (`Models`, `Views`, `ViewModels`, `Components`, `Utilities`, `Services`, `Intents`, `Widgets`)
 - **Dependensi Eksternal:** Tidak ada (100% native Apple frameworks)
@@ -74,8 +83,8 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 ## Unduh & Instalasi
 
 ### Opsi 1: Unduh `.ipa` dari GitHub Releases
-1. Unduh file **`Keping-v1.0.0-unsigned.ipa`** dari halaman [Releases](https://github.com/jamalhawkinsjr/keping/releases/latest).
-2. Karena file `.ipa` dibangun tanpa sertifikat distribusi berbayar (unsigned), pasang menggunakan salah satu alat sideloading berikut:
+1. Unduh file `.ipa` terbaru dari halaman [Releases](https://github.com/jamalhawkinsjr/keping/releases).
+2. Karena file `.ipa` dibangun tanpa sertifikat distribusi Apple berbayar (unsigned), pasang menggunakan salah satu alat sideloading berikut:
    - **AltStore** / **SideStore** / **Sideloadly** (dengan Apple ID pribadi)
    - **TrollStore** (pada perangkat yang mendukung)
 
