@@ -23,136 +23,153 @@ struct ReceivablesListView: View {
     }
 
     var body: some View {
-        Group {
-            if receivables.isEmpty {
-                EmptyStateView(
-                    title: "Belum Ada Talangan",
-                    message: "Catat Split Bill dari hasil scan struk atau tombol tambah untuk melacak porsi teman yang belum lunas.",
-                    systemImage: "person.2",
-                    actionTitle: "Buat Split Bill"
-                ) {
-                    showingNewSplitSheet = true
-                }
-            } else {
-                List {
-                    if !activeReceivables.isEmpty {
-                        Section {
-                            LabeledContent("Total Belum Lunas") {
-                                Text(CurrencyFormatter.format(totalOutstanding))
-                                    .font(.headline.monospacedDigit())
-                                    .foregroundStyle(KepingTheme.accent)
-                            }
-                        }
-
-                        Section("Belum Lunas (\(activeReceivables.count))") {
-                            ForEach(activeReceivables) { item in
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.personName)
-                                            .font(.body.weight(.semibold))
-                                        Text("\(item.note) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-
-                                    Spacer()
-
-                                    VStack(alignment: .trailing, spacing: 6) {
-                                        Text(CurrencyFormatter.format(item.amount))
-                                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                                        Button("Lunas") {
-                                            selectedWalletID = item.sourceWallet?.id ?? wallets.first?.id
-                                            settlingItem = item
-                                        }
-                                        .font(.caption.weight(.semibold))
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.mini)
-                                        .tint(KepingTheme.accent)
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                            .onDelete { offsets in
-                                deleteItems(offsets, from: activeReceivables)
-                            }
-                        }
-                    }
-
-                    if !settledReceivables.isEmpty {
-                        Section("Riwayat Lunas") {
-                            ForEach(settledReceivables) { item in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.personName)
-                                            .font(.body)
-                                        Text("\(item.note) · Masuk ke \(item.settledWallet?.name ?? "Dompet")")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Text(CurrencyFormatter.format(item.amount))
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .onDelete { offsets in
-                                deleteItems(offsets, from: settledReceivables)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
-            }
-        }
-        .navigationTitle("Talangan & Split Bill")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showingNewSplitSheet = true
-                } label: {
-                    Label("Split Bill Baru", systemImage: "plus")
-                }
-            }
-        }
-        .sheet(isPresented: $showingNewSplitSheet) {
-            SplitBillSheet()
-        }
-        .sheet(item: $settlingItem) { item in
-            NavigationStack {
-                Form {
-                    Section("Konfirmasi Pelunasan") {
-                        LabeledContent("Dari", value: item.personName)
-                        LabeledContent("Nominal", value: CurrencyFormatter.format(item.amount))
-                        Picker("Masuk ke Dompet", selection: $selectedWalletID) {
-                            ForEach(wallets) { wallet in
-                                Text(wallet.name).tag(Optional(wallet.id))
-                            }
-                        }
-                    } footer: {
-                        Text("Saldo dompet tujuan akan bertambah otomatis tanpa mengubah statistik pemasukan bulanan.")
-                    }
-                }
-                .navigationTitle("Tandai Lunas")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Batal") { settlingItem = nil }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Konfirmasi Lunas") {
-                            if let targetWallet = wallets.first(where: { $0.id == selectedWalletID }) {
-                                SplitBillService.settle(receivable: item, into: targetWallet, in: modelContext)
-                                HapticManager.notify(.success)
-                            }
-                            settlingItem = nil
-                        }
-                        .disabled(selectedWalletID == nil)
+        contentView
+            .navigationTitle("Talangan & Split Bill")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showingNewSplitSheet = true
+                    } label: {
+                        Label("Split Bill Baru", systemImage: "plus")
                     }
                 }
             }
-            .presentationDetents([.medium])
+            .sheet(isPresented: $showingNewSplitSheet) {
+                SplitBillSheet()
+            }
+            .sheet(item: $settlingItem) { item in
+                settleSheet(for: item)
+            }
+    }
+
+    @ViewBuilder
+    private var contentView: some View {
+        if receivables.isEmpty {
+            EmptyStateView(
+                title: "Belum Ada Talangan",
+                message: "Catat Split Bill dari hasil scan struk atau tombol tambah untuk melacak porsi teman yang belum lunas.",
+                systemImage: "person.2",
+                actionTitle: "Buat Split Bill"
+            ) {
+                showingNewSplitSheet = true
+            }
+        } else {
+            List {
+                if !activeReceivables.isEmpty {
+                    Section {
+                        LabeledContent("Total Belum Lunas") {
+                            Text(CurrencyFormatter.format(totalOutstanding))
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(KepingTheme.accent)
+                        }
+                    }
+
+                    Section("Belum Lunas (\(activeReceivables.count))") {
+                        ForEach(activeReceivables) { item in
+                            activeRow(item)
+                        }
+                        .onDelete { offsets in
+                            deleteItems(offsets, from: activeReceivables)
+                        }
+                    }
+                }
+
+                if !settledReceivables.isEmpty {
+                    Section("Riwayat Lunas") {
+                        ForEach(settledReceivables) { item in
+                            settledRow(item)
+                        }
+                        .onDelete { offsets in
+                            deleteItems(offsets, from: settledReceivables)
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
         }
+    }
+
+    private func activeRow(_ item: SplitReceivable) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.personName)
+                    .font(.body.weight(.semibold))
+                Text("\(item.note) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(CurrencyFormatter.format(item.amount))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                Button("Lunas") {
+                    selectedWalletID = item.sourceWallet?.id ?? wallets.first?.id
+                    settlingItem = item
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .tint(KepingTheme.accent)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func settledRow(_ item: SplitReceivable) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.personName)
+                    .font(.body)
+                Text("\(item.note) · Masuk ke \(item.settledWallet?.name ?? "Dompet")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(CurrencyFormatter.format(item.amount))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func settleSheet(for item: SplitReceivable) -> some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Dari", value: item.personName)
+                    LabeledContent("Nominal", value: CurrencyFormatter.format(item.amount))
+                    Picker("Masuk ke Dompet", selection: $selectedWalletID) {
+                        ForEach(wallets) { wallet in
+                            Text(wallet.name).tag(Optional(wallet.id))
+                        }
+                    }
+                } header: {
+                    Text("Konfirmasi Pelunasan")
+                } footer: {
+                    Text("Saldo dompet tujuan akan bertambah otomatis tanpa mengubah statistik pemasukan bulanan.")
+                }
+            }
+            .navigationTitle("Tandai Lunas")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Batal") { settlingItem = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Konfirmasi Lunas") {
+                        if let targetWallet = wallets.first(where: { $0.id == selectedWalletID }) {
+                            SplitBillService.settle(receivable: item, into: targetWallet, in: modelContext)
+                            HapticManager.notify(.success)
+                        }
+                        settlingItem = nil
+                    }
+                    .disabled(selectedWalletID == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     private func deleteItems(_ offsets: IndexSet, from list: [SplitReceivable]) {
