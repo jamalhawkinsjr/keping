@@ -88,9 +88,10 @@ final class KepingCoreTests: XCTestCase {
 
         let range = ExportPeriod.monthly.dateRange()
         let url = try ExportCSVService.generateCSVFile(transactions: [tx], range: range, delimiter: .semicolon)
+        let rawBytes = try Data(contentsOf: url)
         let content = try String(contentsOf: url, encoding: .utf8)
 
-        XCTAssertTrue(content.hasPrefix("\u{FEFF}"))
+        XCTAssertTrue(rawBytes.starts(with: [0xEF, 0xBB, 0xBF]))
         XCTAssertTrue(content.contains("1. RINGKASAN EKSEKUTIF"))
         XCTAssertTrue(content.contains("2. REKAP PER KATEGORI"))
         XCTAssertTrue(content.contains("3. RINCIAN TRANSAKSI LENGKAP"))
