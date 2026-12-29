@@ -1,6 +1,10 @@
+<p align="left">
+  <img src="docs/logo.png" alt="Logo Keping" width="76" />
+</p>
+
 # keping
 
-Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun penuh dengan framework native Apple (**SwiftUI**, **SwiftData**, **Swift Charts**, **Apple Vision**, **AppIntents**, dan **WidgetKit**), berjalan 100% offline tanpa library eksternal, dan terkunci pada format **Rupiah (IDR)**.
+Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun penuh dengan framework native Apple (**SwiftUI**, **SwiftData**, **Swift Charts**, **Apple Vision**, **AppIntents**, **PDFKit**, dan **WidgetKit**), berjalan 100% offline tanpa library eksternal, dan terkunci pada format **Rupiah (IDR)**.
 
 [![iOS Build & Test](https://github.com/jamalhawkinsjr/keping/actions/workflows/ios-ci.yml/badge.svg)](https://github.com/jamalhawkinsjr/keping/actions/workflows/ios-ci.yml)
 
@@ -47,9 +51,9 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 - **Anggaran Bulanan:** Progress bar warna semantik (Hijau `<75%`, Kuning `75-99%`, Merah `>=100%`), sisa dana, dan estimasi *daily safe spend*.
 - **Analitik (Swift Charts):** Filter periode *Mingguan, Bulanan, Tahunan, Rentang Kustom* dengan Donut Chart komposisi kategori, Bar Chart tren arus kas, serta ringkasan Pemasukan, Pengeluaran, Net Cashflow, dan Savings Rate.
 
-### 6. Search, Filter, Export CSV & Backup JSON
+### 6. Search, Filter, Export Laporan PDF & Backup JSON
 - Pencarian catatan/kategori/dompet/nominal serta filter berdasarkan tipe, dompet, kategori, dan rentang tanggal.
-- **Export CSV (UTF-8 dengan BOM):** Mendukung pilihan pemisah koma (`,`) untuk Google Sheets/Numbers atau titik koma (`;`) untuk Excel Indonesia, berisi 3 bagian: **Ringkasan Eksekutif**, **Rekap per Kategori**, dan **Rincian Transaksi Lengkap**.
+- **Export Laporan Keuangan (PDF):** Laporan A4 multi-halaman berlogo Keping dengan pratinjau langsung (`PDFKit`) dan tombol bagikan (`ShareLink`), berisi **1) Ringkasan Eksekutif**, **2) Rekap per Kategori**, dan **3) Rincian Transaksi Lengkap** untuk periode *Mingguan, Bulanan, Tahunan,* atau *Rentang Kustom*.
 - **Backup & Restore JSON Lokal:** Export seluruh database SwiftData ke satu file `.json` melalui *Files* iOS dan pulihkan kapan saja.
 
 ---

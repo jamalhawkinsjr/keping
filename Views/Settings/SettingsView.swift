@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel = SettingsViewModel()
-    @State private var showingExportCSV = false
+    @State private var showingExportPDF = false
     @State private var showingRestoreImporter = false
 
     var body: some View {
@@ -25,11 +25,11 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Export & Backup Data") {
+                Section("Laporan & Backup Data") {
                     Button {
-                        showingExportCSV = true
+                        showingExportPDF = true
                     } label: {
-                        Label("Export Laporan CSV (Sheets / Excel)", systemImage: "tablecells")
+                        Label("Export Laporan Keuangan (PDF)", systemImage: "doc.richtext")
                     }
 
                     Button {
@@ -79,15 +79,28 @@ struct SettingsView: View {
                 }
 
                 Section("Tentang") {
-                    LabeledContent("Aplikasi", value: "keping")
-                    LabeledContent("Mata Uang", value: "Rupiah (IDR)")
-                    LabeledContent("Penyimpanan", value: "Lokal (SwiftData Offline)")
+                    HStack(spacing: 12) {
+                        Image("KepingLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 36, height: 36)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("keping")
+                                .font(.body.weight(.semibold))
+                            Text("Pencatat Keuangan Pribadi (IDR · Offline)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Pengaturan")
-            .sheet(isPresented: $showingExportCSV) {
-                ExportCSVSheet()
+            .sheet(isPresented: $showingExportPDF) {
+                ExportPDFSheet()
             }
             .fileImporter(
                 isPresented: $showingRestoreImporter,

@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftData
 import XCTest
 @testable import Keping
@@ -139,5 +140,33 @@ final class KepingCoreTests: XCTestCase {
         let series = vm.cashflowSeries(from: [])
         XCTAssertGreaterThanOrEqual(series.count, 5)
         XCTAssertLessThanOrEqual(series.count, 7)
+    }
+
+    func testPDFExportCreatesValidDocumentWithSections() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+
+        let bank = Wallet(name: "BCA Utama", type: .bank, initialBalance: 5_000_000)
+        let food = Category(name: "Makan & Minum", iconName: "fork.knife", colorHex: "#D97706", kind: .expense)
+        context.insert(bank)
+        context.insert(food)
+
+        let tx = Transaction(amount: 125_000, type: .expense, date: .now, note: "Makan Siang Tim", wallet: bank, category: food)
+        context.insert(tx)
+        try context.save()
+
+        let range = ExportPeriod.monthly.dateRange()
+        let url = try ExportPDFService.generatePDFReport(transactions: [tx], range: range)
+        let rawBytes = try Data(contentsOf: url)
+        XCTAssertTrue(rawBytes.starts(with: Array("%PDF-".utf8)))
+
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertGreaterThanOrEqual(doc.pageCount, 1)
+        let pageText = doc.page(at: 0)?.string ?? ""
+        XCTAssertTrue(pageText.contains("keping"))
+        XCTAssertTrue(pageText.contains("1. Ringkasan Eksekutif"))
+        XCTAssertTrue(pageText.contains("2. Rekap per Kategori"))
+        XCTAssertTrue(pageText.contains("3. Rincian Transaksi Lengkap"))
+        XCTAssertTrue(pageText.contains("Makan Siang Tim"))
     }
 }

@@ -52,7 +52,12 @@ struct QuickActionWidgetView: View {
 
         default:
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(spacing: 6) {
+                    Image("KepingLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
                     Text("keping")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)

@@ -47,24 +47,23 @@ enum CurrencyFormatter {
     }
 
     static func parseIDR(_ raw: String) -> Double? {
-        let cleaned = raw
+        var normalized = raw
             .replacingOccurrences(of: "Rp", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "IDR", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: " ", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard !cleaned.isEmpty else { return nil }
+        if normalized.hasSuffix(",-") || normalized.hasSuffix(".-") {
+            normalized.removeLast(2)
+        }
 
-        // Handle Indonesian format (1.500.000,00) vs decimal dot (1500000.00)
-        var normalized = cleaned.replacingOccurrences(of: " ", with: "")
-        if let commaRange = normalized.range(of: ",", options: .backwards) {
-            let decimals = normalized[commaRange.upperBound...]
-            if decimals.count <= 2 && decimals.allSatisfy(\.isNumber) {
-                normalized = String(normalized[..<commaRange.lowerBound])
-            }
-        } else if let dotRange = normalized.range(of: ".", options: .backwards) {
-            let decimals = normalized[dotRange.upperBound...]
-            if decimals.count == 2 && decimals.allSatisfy(\.isNumber) {
-                normalized = String(normalized[..<dotRange.lowerBound])
+        guard !normalized.isEmpty else { return nil }
+
+        // Distinguish trailing decimal (1-2 digits after last '.' or ',') from 3-digit thousand groups
+        if let lastSepIndex = normalized.lastIndex(where: { $0 == "," || $0 == "." }) {
+            let afterSep = normalized[normalized.index(after: lastSepIndex)...]
+            if (1...2).contains(afterSep.count) && afterSep.allSatisfy(\.isNumber) {
+                normalized = String(normalized[..<lastSepIndex])
             }
         }
 

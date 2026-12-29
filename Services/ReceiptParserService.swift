@@ -95,7 +95,7 @@ final class ReceiptParserService: Sendable {
             "nominal"
         ]
 
-        let amountPattern = #"(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d{4,12}(?:[.,]\d{1,2})?)"#
+        let amountPattern = #"(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{4,12}(?:[.,]\d{1,2}|,-)?)"#
         let regex = try? NSRegularExpression(pattern: amountPattern, options: [.caseInsensitive])
 
         for keyword in priorityKeywords {
