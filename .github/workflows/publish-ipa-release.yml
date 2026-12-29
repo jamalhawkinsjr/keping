@@ -1,0 +1,63 @@
+name: Publish Unsigned IPA to Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload IPA to"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ipa:
+    name: Build & Upload Unsigned IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16+
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Keping.xcodeproj
+        run: xcodegen generate
+
+      - name: Build Release iphoneos app and package unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Keping.xcodeproj \
+            -scheme Keping \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build_ipa \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p Payload
+          cp -R build_ipa/Build/Products/Release-iphoneos/Keping.app Payload/Keping.app
+          zip -r -y "Keping-${{ github.event.inputs.tag }}-unsigned.ipa" Payload
+          ls -lh "Keping-${{ github.event.inputs.tag }}-unsigned.ipa"
+
+      - name: Upload IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          IPA="Keping-${TAG}-unsigned.ipa"
+          gh release upload "$TAG" "$IPA" --clobber
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
