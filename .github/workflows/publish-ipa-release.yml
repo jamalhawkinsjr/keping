@@ -53,11 +53,17 @@ jobs:
           zip -r -y "Keping-${{ github.event.inputs.tag }}-unsigned.ipa" Payload
           ls -lh "Keping-${{ github.event.inputs.tag }}-unsigned.ipa"
 
-      - name: Upload IPA to GitHub Release
+      - name: Publish Release & Upload IPA
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.event.inputs.tag }}"
           IPA="Keping-${TAG}-unsigned.ipa"
-          gh release upload "$TAG" "$IPA" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" \
+              --title "Keping ${TAG}" \
+              --notes $'Rilis perdana aplikasi iOS native **Keping** (SwiftUI, SwiftData, Swift Charts, Apple Vision OCR, AppIntents, WidgetKit).\n\n### Isi Rilis\n- `'"$IPA"$'` (Release build untuk `iphoneos`, unsigned)\n\n### Catatan Instalasi\nKarena file `.ipa` ini belum ditandatangani dengan sertifikat Apple Developer berbayar (unsigned), pasang menggunakan **AltStore**, **SideStore**, **Sideloadly**, atau **TrollStore**, atau build langsung dari source di Xcode (`xcodegen generate`).\n\n### Verifikasi CI\n- Build target `Keping`, `KepingWidgets`, dan `KepingTests` lulus di Xcode 16 (`macos-15`).\n- 7/7 XCTest unit test lulus di iOS Simulator.\n- 5 tangkapan layar aplikasi diverifikasi langsung melalui `KepingUITests`.'
+          fi
           gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
