@@ -110,7 +110,7 @@ struct SettingsView: View {
             }
             .fileImporter(
                 isPresented: $showingRestoreImporter,
-                allowedContentTypes: [.json],
+                allowedContentTypes: [.json, .plainText, .text, .data],
                 allowsMultipleSelection: false
             ) { result in
                 switch result {

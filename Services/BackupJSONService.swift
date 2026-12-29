@@ -82,12 +82,15 @@ struct KepingBackupSnapshot: Codable {
 
 enum BackupJSONError: LocalizedError {
     case unreadableFile
+    case invalidFormat
     case unsupportedVersion
 
     var errorDescription: String? {
         switch self {
         case .unreadableFile:
             return "File backup tidak dapat dibaca."
+        case .invalidFormat:
+            return "File yang dipilih bukan file backup JSON Keping yang valid."
         case .unsupportedVersion:
             return "Versi file backup tidak didukung oleh Keping."
         }
@@ -206,7 +209,12 @@ enum BackupJSONService {
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let snapshot = try decoder.decode(KepingBackupSnapshot.self, from: data)
+        let snapshot: KepingBackupSnapshot
+        do {
+            snapshot = try decoder.decode(KepingBackupSnapshot.self, from: data)
+        } catch {
+            throw BackupJSONError.invalidFormat
+        }
 
         guard snapshot.version == 1 else {
             throw BackupJSONError.unsupportedVersion
