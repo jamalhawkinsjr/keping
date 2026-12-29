@@ -11,6 +11,7 @@ enum AppTab: Hashable {
 enum ActiveModal: Identifiable {
     case addTransaction(prefill: ParsedReceiptData?)
     case scanReceipt
+    case splitBill(prefill: ParsedReceiptData?)
 
     var id: String {
         switch self {
@@ -18,6 +19,8 @@ enum ActiveModal: Identifiable {
             return "add-\(prefill?.receiptFilename ?? "manual")"
         case .scanReceipt:
             return "scan-receipt"
+        case .splitBill(let prefill):
+            return "split-\(prefill?.receiptFilename ?? "manual")"
         }
     }
 }
@@ -26,7 +29,7 @@ enum ActiveModal: Identifiable {
 final class AppNavigationViewModel {
     var selectedTab: AppTab = .dashboard
     var activeModal: ActiveModal?
-    private var queuedReview: ParsedReceiptData?
+    private var queuedModal: ActiveModal?
 
     func openManualEntry() {
         HapticManager.impact(.light)
@@ -38,10 +41,20 @@ final class AppNavigationViewModel {
         activeModal = .scanReceipt
     }
 
+    func openSplitBill(with parsed: ParsedReceiptData? = nil) {
+        HapticManager.impact(.light)
+        if activeModal != nil {
+            queuedModal = .splitBill(prefill: parsed)
+            activeModal = nil
+        } else {
+            activeModal = .splitBill(prefill: parsed)
+        }
+    }
+
     func openReview(with parsed: ParsedReceiptData) {
         HapticManager.notify(.success)
         if activeModal != nil {
-            queuedReview = parsed
+            queuedModal = .addTransaction(prefill: parsed)
             activeModal = nil
         } else {
             activeModal = .addTransaction(prefill: parsed)
@@ -49,9 +62,9 @@ final class AppNavigationViewModel {
     }
 
     func handleSheetDismissed() {
-        if let queued = queuedReview {
-            queuedReview = nil
-            activeModal = .addTransaction(prefill: queued)
+        if let queued = queuedModal {
+            queuedModal = nil
+            activeModal = queued
         }
     }
 
@@ -76,7 +89,9 @@ final class AppNavigationViewModel {
                 merchant: payload.merchant,
                 transactionType: TransactionType(rawValue: payload.transactionTypeRaw) ?? .expense,
                 rawText: "",
-                receiptFilename: payload.receiptFilename
+                receiptFilename: payload.receiptFilename,
+                suggestedWalletHint: payload.suggestedWalletHint,
+                suggestedCategoryHint: payload.suggestedCategoryHint
             )
             openReview(with: parsed)
         } else if PendingScanStore.consumeOpenScanner() {

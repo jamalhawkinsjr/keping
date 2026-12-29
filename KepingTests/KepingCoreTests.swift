@@ -10,7 +10,8 @@ final class KepingCoreTests: XCTestCase {
             Wallet.self,
             Category.self,
             Transaction.self,
-            RecurringTransaction.self
+            RecurringTransaction.self,
+            SplitReceivable.self
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [config])
@@ -39,14 +40,117 @@ final class KepingCoreTests: XCTestCase {
         XCTAssertEqual(cc.creditUtilization, 0.12, accuracy: 0.001)
 
         let dashboardVM = DashboardViewModel()
-        // Net worth = 7.000.000 (BCA) - 1.200.000 (CC) = 5.800.000 (savings excluded)
         XCTAssertEqual(dashboardVM.totalNetWorth(wallets: [bank, savings, cc]), 5_800_000)
 
-        // Pay credit card bill
         CreditCardService.payBill(creditCard: cc, from: bank, amount: 1_200_000, in: context)
         XCTAssertEqual(bank.currentBalance, 5_800_000)
         XCTAssertEqual(cc.creditUsed, 0)
         XCTAssertEqual(dashboardVM.totalNetWorth(wallets: [bank, savings, cc]), 5_800_000)
+    }
+
+    func testTransferWithAdminFeeDeductsFromSourceOnly() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+
+        let bca = Wallet(name: "BCA Utama", type: .bank, initialBalance: 2_000_000)
+        let gopay = Wallet(name: "GoPay", type: .eWallet, initialBalance: 100_000)
+        context.insert(bca)
+        context.insert(gopay)
+
+        let transfer = Transaction(
+            amount: 500_000,
+            adminFee: 2_500,
+            type: .transfer,
+            note: "Top up GoPay",
+            wallet: bca,
+            destinationWallet: gopay
+        )
+        context.insert(transfer)
+        try context.save()
+
+        XCTAssertEqual(bca.currentBalance, 1_497_500)
+        XCTAssertEqual(gopay.currentBalance, 600_000)
+    }
+
+    func testSmartOCRDetectsWalletCategoryAndLineItems() {
+        let lines = [
+            "INDOMARET SUDIRMAN",
+            "29/12/2026 14:20 WIB",
+            "Kopi Susu Botol 15.000",
+            "Roti Tawar 25.000",
+            "PPN 4.000",
+            "Total Bayar Rp 44.000,00",
+            "Pembayaran GoPay Berhasil"
+        ]
+
+        let parsed = ReceiptParserService.shared.parseLines(lines)
+        XCTAssertEqual(parsed.amount, 44_000)
+        XCTAssertEqual(parsed.transactionType, .expense)
+        XCTAssertEqual(parsed.suggestedWalletHint, "GoPay")
+        XCTAssertEqual(parsed.suggestedCategoryHint, "Belanja Harian")
+        XCTAssertEqual(parsed.taxAmount, 4_000)
+        XCTAssertEqual(parsed.lineItems.count, 2)
+    }
+
+    func testSplitBillAndSettlementPreservesAnalytics() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+
+        let bca = Wallet(name: "BCA Utama", type: .bank, initialBalance: 1_000_000)
+        let food = Category(name: "Makan & Minum", iconName: "fork.knife", colorHex: "#D97706", kind: .expense)
+        context.insert(bca)
+        context.insert(food)
+
+        let me = SplitParticipant(name: "Saya", isSelf: true)
+        let dimas = SplitParticipant(name: "Dimas", isSelf: false)
+
+        let items = [
+            SplitLineItem(name: "Nasi Goreng", amount: 50_000, assignedParticipantIDs: [me.id]),
+            SplitLineItem(name: "Sate Ayam", amount: 100_000, assignedParticipantIDs: [dimas.id])
+        ]
+        // Tax 15.000 + Service 15.000 = 30.000 -> proportional: me gets 10.000 (total 60.000), dimas gets 20.000 (total 120.000)
+        let shares = SplitBillService.calculateShares(
+            items: items,
+            participants: [me, dimas],
+            tax: 15_000,
+            serviceCharge: 15_000
+        )
+
+        XCTAssertEqual(shares.first(where: { $0.participant.isSelf })?.total, 60_000)
+        XCTAssertEqual(shares.first(where: { !$0.participant.isSelf })?.total, 120_000)
+
+        SplitBillService.recordSplitBill(
+            title: "Makan Malam Tim",
+            date: .now,
+            wallet: bca,
+            category: food,
+            receiptFilename: nil,
+            shares: shares,
+            in: context
+        )
+
+        // Full 180.000 left BCA, but Analytics only counts 60.000 as my expense
+        XCTAssertEqual(bca.currentBalance, 820_000)
+
+        let allTxsBefore = try context.fetch(FetchDescriptor<Transaction>())
+        let analyticsVM = AnalyticsViewModel()
+        let summaryBefore = analyticsVM.summary(from: allTxsBefore)
+        XCTAssertEqual(summaryBefore.expense, 60_000)
+        XCTAssertEqual(summaryBefore.income, 0)
+
+        let receivables = try context.fetch(FetchDescriptor<SplitReceivable>())
+        XCTAssertEqual(receivables.count, 1)
+        XCTAssertFalse(receivables[0].isSettled)
+
+        // Dimas pays back 120.000 -> BCA returns to 940.000, Analytics stays income=0, expense=60.000
+        SplitBillService.settle(receivable: receivables[0], into: bca, in: context)
+        XCTAssertTrue(receivables[0].isSettled)
+        XCTAssertEqual(bca.currentBalance, 940_000)
+
+        let allTxsAfter = try context.fetch(FetchDescriptor<Transaction>())
+        let summaryAfter = analyticsVM.summary(from: allTxsAfter)
+        XCTAssertEqual(summaryAfter.expense, 60_000)
+        XCTAssertEqual(summaryAfter.income, 0)
     }
 
     func testRecurringTransactionGeneration() throws {
@@ -72,32 +176,6 @@ final class KepingCoreTests: XCTestCase {
         XCTAssertEqual(created, 3)
         XCTAssertEqual(bank.currentBalance, 2_550_000)
         XCTAssertGreaterThan(rule.nextDueDate, .now)
-    }
-
-    func testCSVExportStructureAndUTF8BOM() throws {
-        let container = try makeInMemoryContainer()
-        let context = container.mainContext
-
-        let bank = Wallet(name: "BCA", type: .bank, initialBalance: 1_000_000)
-        let food = Category(name: "Makan & Minum", iconName: "fork.knife", colorHex: "#D97706", kind: .expense)
-        context.insert(bank)
-        context.insert(food)
-
-        let tx = Transaction(amount: 50_000, type: .expense, date: .now, note: "Kopi, Roti", wallet: bank, category: food)
-        context.insert(tx)
-        try context.save()
-
-        let range = ExportPeriod.monthly.dateRange()
-        let url = try ExportCSVService.generateCSVFile(transactions: [tx], range: range, delimiter: .semicolon)
-        let rawBytes = try Data(contentsOf: url)
-        let content = try String(contentsOf: url, encoding: .utf8)
-
-        XCTAssertTrue(rawBytes.starts(with: [0xEF, 0xBB, 0xBF]))
-        XCTAssertTrue(content.contains("1. RINGKASAN EKSEKUTIF"))
-        XCTAssertTrue(content.contains("2. REKAP PER KATEGORI"))
-        XCTAssertTrue(content.contains("3. RINCIAN TRANSAKSI LENGKAP"))
-        XCTAssertTrue(content.contains("Makan & Minum;Pengeluaran;1;50000;100.0"))
-        XCTAssertTrue(content.contains("Kopi, Roti"))
     }
 
     func testBackupJSONExportAndRestoreRoundtrip() throws {

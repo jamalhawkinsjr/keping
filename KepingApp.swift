@@ -13,7 +13,8 @@ struct KepingApp: App {
             Wallet.self,
             Category.self,
             Transaction.self,
-            RecurringTransaction.self
+            RecurringTransaction.self,
+            SplitReceivable.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITestDemo)
         do {
@@ -27,6 +28,7 @@ struct KepingApp: App {
         WindowGroup {
             MainTabView(navigation: navigation)
                 .tint(KepingTheme.accent)
+                .environment(\.locale, Locale(identifier: "id_ID"))
                 .onAppear {
                     let context = modelContainer.mainContext
                     DefaultDataSeeder.seedIfNeeded(context: context)

@@ -34,7 +34,8 @@ struct MainTabView: View {
             if navigation.selectedTab != .settings {
                 FloatingActionButton(
                     onManualEntry: { navigation.openManualEntry() },
-                    onScanReceipt: { navigation.openScanner() }
+                    onScanReceipt: { navigation.openScanner() },
+                    onSplitBill: { navigation.openSplitBill() }
                 )
                 .padding(.trailing, 20)
                 .padding(.bottom, 68)
@@ -47,9 +48,16 @@ struct MainTabView: View {
             case .addTransaction(let prefill):
                 TransactionFormView(prefill: prefill)
             case .scanReceipt:
-                ReceiptScannerSheet { parsed in
-                    navigation.openReview(with: parsed)
-                }
+                ReceiptScannerSheet(
+                    onParsedForTransaction: { parsed in
+                        navigation.openReview(with: parsed)
+                    },
+                    onParsedForSplitBill: { parsed in
+                        navigation.openSplitBill(with: parsed)
+                    }
+                )
+            case .splitBill(let prefill):
+                SplitBillSheet(prefill: prefill)
             }
         }
     }

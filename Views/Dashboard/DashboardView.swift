@@ -4,6 +4,7 @@ import SwiftUI
 struct DashboardView: View {
     @Query(sort: \Wallet.createdAt) private var wallets: [Wallet]
     @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
+    @Query(sort: \SplitReceivable.date, order: .reverse) private var receivables: [SplitReceivable]
 
     let navigation: AppNavigationViewModel
     @State private var viewModel = DashboardViewModel()
@@ -23,6 +24,14 @@ struct DashboardView: View {
 
     private var creditCards: [Wallet] {
         viewModel.creditCards(from: wallets)
+    }
+
+    private var activeReceivables: [SplitReceivable] {
+        receivables.filter { !$0.isSettled }
+    }
+
+    private var totalReceivables: Double {
+        activeReceivables.reduce(0.0) { $0 + $1.amount }
     }
 
     var body: some View {
@@ -71,6 +80,36 @@ struct DashboardView: View {
                     Text("Ringkasan Bulan Ini")
                 }
 
+                if !activeReceivables.isEmpty {
+                    Section("Talangan & Piutang") {
+                        NavigationLink {
+                            ReceivablesListView()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.2")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(KepingTheme.accent)
+                                    .frame(width: 28, height: 28)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Belum Lunas")
+                                        .font(.body.weight(.medium))
+                                    Text("\(activeReceivables.count) orang belum melunasi")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Text(CurrencyFormatter.format(totalReceivables))
+                                    .font(.body.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(KepingTheme.accent)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+
                 if wallets.isEmpty {
                     Section {
                         EmptyStateView(
@@ -110,6 +149,7 @@ struct DashboardView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .contentMargins(.bottom, 88, for: .scrollContent)
             .navigationTitle("keping")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

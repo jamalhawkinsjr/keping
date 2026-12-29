@@ -6,6 +6,8 @@ struct PendingScanPayload: Codable, Equatable {
     var merchant: String
     var transactionTypeRaw: String
     var receiptFilename: String?
+    var suggestedWalletHint: String? = nil
+    var suggestedCategoryHint: String? = nil
 }
 
 extension Notification.Name {

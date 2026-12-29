@@ -3,6 +3,7 @@ import SwiftUI
 struct FloatingActionButton: View {
     let onManualEntry: () -> Void
     let onScanReceipt: () -> Void
+    let onSplitBill: () -> Void
 
     var body: some View {
         Menu {
@@ -13,6 +14,10 @@ struct FloatingActionButton: View {
             Button(action: onScanReceipt) {
                 Label("Scan Struk / Screenshot", systemImage: "doc.viewfinder")
             }
+
+            Button(action: onSplitBill) {
+                Label("Split Bill / Talangan", systemImage: "person.2")
+            }
         } label: {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
@@ -22,6 +27,6 @@ struct FloatingActionButton: View {
                 .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
         }
         .accessibilityLabel("Tambah Transaksi")
-        .accessibilityHint("Buka pilihan input manual atau scan struk")
+        .accessibilityHint("Buka pilihan input manual, scan struk, atau split bill")
     }
 }

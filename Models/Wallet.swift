@@ -47,6 +47,12 @@ final class Wallet {
     @Relationship(deleteRule: .nullify, inverse: \RecurringTransaction.destinationWallet)
     var recurringIncoming: [RecurringTransaction]
 
+    @Relationship(deleteRule: .nullify, inverse: \SplitReceivable.sourceWallet)
+    var splitReceivablesPaid: [SplitReceivable]
+
+    @Relationship(deleteRule: .nullify, inverse: \SplitReceivable.settledWallet)
+    var splitReceivablesSettled: [SplitReceivable]
+
     var type: WalletType {
         get { WalletType(rawValue: typeRaw) ?? .cash }
         set { typeRaw = newValue.rawValue }
@@ -61,8 +67,10 @@ final class Wallet {
             switch tx.type {
             case .income:
                 return partial + tx.amount
-            case .expense, .transfer:
+            case .expense:
                 return partial - tx.amount
+            case .transfer:
+                return partial - (tx.amount + tx.adminFee)
             }
         }
         let incomingDelta = incomingTransactions.reduce(0.0) { partial, tx in
@@ -114,5 +122,7 @@ final class Wallet {
         self.incomingTransactions = []
         self.recurringOutgoing = []
         self.recurringIncoming = []
+        self.splitReceivablesPaid = []
+        self.splitReceivablesSettled = []
     }
 }

@@ -72,9 +72,19 @@ enum DefaultDataSeeder {
             Transaction(amount: 420_000, type: .expense, date: daysAgo(3), note: "BBM & Tol Mingguan", wallet: gopay, category: cat("Transportasi")),
             Transaction(amount: 185_000, type: .expense, date: daysAgo(2), note: "Kopi & Makan Siang", wallet: gopay, category: cat("Makan & Minum")),
             Transaction(amount: 95_000, type: .expense, date: daysAgo(1), note: "Parkir & Sarapan", wallet: cash, category: cat("Makan & Minum")),
-            Transaction(amount: 1_000_000, type: .transfer, date: daysAgo(2), note: "Top up GoPay", wallet: bca, destinationWallet: gopay)
+            Transaction(amount: 1_000_000, adminFee: 2_500, type: .transfer, date: daysAgo(2), note: "Top up GoPay", wallet: bca, destinationWallet: gopay)
         ]
         sampleTxs.forEach { context.insert($0) }
+
+        let sampleReceivable = SplitReceivable(
+            personName: "Dimas",
+            amount: 145_000,
+            note: "Makan Malam Tim",
+            date: daysAgo(1),
+            isSettled: false,
+            sourceWallet: bca
+        )
+        context.insert(sampleReceivable)
         try? context.save()
     }
 }

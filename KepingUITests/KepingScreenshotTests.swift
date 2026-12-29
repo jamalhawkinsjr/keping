@@ -31,9 +31,9 @@ final class KepingScreenshotTests: XCTestCase {
         let fab = app.buttons["Tambah Transaksi"]
         if fab.waitForExistence(timeout: 3) {
             fab.tap()
-            let manualButton = app.buttons["Input Manual"]
-            if manualButton.waitForExistence(timeout: 3) {
-                manualButton.tap()
+            let splitButton = app.buttons["Split Bill / Talangan"]
+            if splitButton.waitForExistence(timeout: 3) {
+                splitButton.tap()
                 sleep(1)
                 saveScreenshot(named: "05-tambah-transaksi")
             }

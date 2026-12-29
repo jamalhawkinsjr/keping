@@ -2,6 +2,12 @@ import Foundation
 import UIKit
 import Vision
 
+struct ParsedReceiptLineItem: Identifiable, Equatable, Sendable {
+    var id: UUID = UUID()
+    var name: String
+    var amount: Double
+}
+
 struct ParsedReceiptData: Equatable, Sendable {
     var amount: Double?
     var date: Date?
@@ -9,6 +15,11 @@ struct ParsedReceiptData: Equatable, Sendable {
     var transactionType: TransactionType
     var rawText: String
     var receiptFilename: String?
+    var suggestedWalletHint: String? = nil
+    var suggestedCategoryHint: String? = nil
+    var lineItems: [ParsedReceiptLineItem] = []
+    var taxAmount: Double? = nil
+    var serviceChargeAmount: Double? = nil
 }
 
 enum ReceiptParserError: LocalizedError {
@@ -38,11 +49,20 @@ final class ReceiptParserService: Sendable {
             throw ReceiptParserError.noTextDetected
         }
 
+        return parseLines(lines)
+    }
+
+    func parseLines(_ lines: [String]) -> ParsedReceiptData {
         let rawText = lines.joined(separator: "\n")
         let amount = extractAmount(from: lines)
         let date = extractDate(from: rawText)
         let type = detectTransactionType(from: rawText)
         let merchant = extractMerchant(from: lines)
+        let walletHint = detectWalletHint(from: rawText)
+        let categoryHint = detectCategoryHint(from: rawText, merchant: merchant, type: type)
+        let taxAmount = extractCharge(from: lines, keywords: ["pb1", "ppn", "pajak", "tax", "vat"])
+        let serviceAmount = extractCharge(from: lines, keywords: ["service charge", "service", "layanan", "biaya layanan"])
+        let lineItems = extractLineItems(from: lines)
 
         return ParsedReceiptData(
             amount: amount,
@@ -50,7 +70,12 @@ final class ReceiptParserService: Sendable {
             merchant: merchant,
             transactionType: type,
             rawText: rawText,
-            receiptFilename: nil
+            receiptFilename: nil,
+            suggestedWalletHint: walletHint,
+            suggestedCategoryHint: categoryHint,
+            lineItems: lineItems,
+            taxAmount: taxAmount,
+            serviceChargeAmount: serviceAmount
         )
     }
 
@@ -79,6 +104,120 @@ final class ReceiptParserService: Sendable {
                 }
             }
         }
+    }
+
+    private func detectWalletHint(from text: String) -> String? {
+        let lower = text.lowercased()
+        let walletKeywords: [(keyword: String, label: String)] = [
+            ("mybca", "BCA"),
+            ("m-bca", "BCA"),
+            ("bca", "BCA"),
+            ("livin", "Mandiri"),
+            ("mandiri", "Mandiri"),
+            ("brimo", "BRI"),
+            ("bri", "BRI"),
+            ("bni", "BNI"),
+            ("bsi", "BSI"),
+            ("cimb", "CIMB"),
+            ("jago", "Jago"),
+            ("seabank", "SeaBank"),
+            ("gopay", "GoPay"),
+            ("ovo", "OVO"),
+            ("dana", "DANA"),
+            ("shopeepay", "ShopeePay"),
+            ("linkaja", "LinkAja"),
+            ("qris", "QRIS")
+        ]
+
+        for entry in walletKeywords {
+            let pattern = "\\b\(NSRegularExpression.escapedPattern(for: entry.keyword))\\b"
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+               regex.firstMatch(in: lower, range: NSRange(lower.startIndex..., in: lower)) != nil {
+                return entry.label
+            }
+        }
+        return nil
+    }
+
+    private func detectCategoryHint(from text: String, merchant: String, type: TransactionType) -> String? {
+        if type == .income {
+            let lower = text.lowercased()
+            if lower.contains("gaji") || lower.contains("payroll") || lower.contains("salary") {
+                return "Gaji"
+            }
+            if lower.contains("bonus") || lower.contains("komisi") || lower.contains("cashback") {
+                return "Bonus & Komisi"
+            }
+            return nil
+        }
+
+        let combined = "\(merchant)\n\(text)".lowercased()
+        let rules: [(category: String, keywords: [String])] = [
+            ("Belanja Harian", ["indomaret", "alfamart", "alfamidi", "superindo", "hypermart", "transmart", "ranch market", "hero", "tokopedia", "shopee", "blibli", "lazada", "minimarket", "supermarket"]),
+            ("Transportasi", ["grab", "gojek", "goride", "gocar", "bluebird", "pertamina", "shell", "bp-akr", "spbu", "bensin", "bbm", "kai", "commuter", "mrt", "transjakarta", "parkir", "tol", "e-toll"]),
+            ("Tagihan & Utilitas", ["pln", "token listrik", "listrik", "pdam", "indihome", "biznet", "first media", "telkomsel", "indosat", "xl axiata", "tri", "by.u", "bpjs", "internet", "pascabayar"]),
+            ("Makan & Minum", ["kopi", "coffee", "starbucks", "fore", "kenangan", "janji jiwa", "kfc", "mcdonald", "mcd", "hokben", "solaria", "marugame", "bakmi", "sate", "padang", "warteg", "warung", "resto", "restaurant", "cafe", "bakery", "roti", "gofood", "grabfood", "shopeefood"]),
+            ("Kesehatan", ["apotek", "kimia farma", "guardian", "watsons", "halodoc", "rumah sakit", "klinik", "dokter", "farmasi", "laboratorium"]),
+            ("Hiburan", ["xxi", "cgv", "cinepolis", "netflix", "spotify", "youtube", "disney", "steam", "playstation", "nintendo", "karaoke", "tiket.com"])
+        ]
+
+        for rule in rules {
+            if rule.keywords.contains(where: { combined.contains($0) }) {
+                return rule.category
+            }
+        }
+        return nil
+    }
+
+    private func extractCharge(from lines: [String], keywords: [String]) -> Double? {
+        let amountPattern = #"(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{3,9}(?:[.,]\d{1,2}|,-)?)"#
+        let regex = try? NSRegularExpression(pattern: amountPattern, options: [.caseInsensitive])
+
+        for (index, line) in lines.enumerated() {
+            let lower = line.lowercased()
+            guard keywords.contains(where: { lower.contains($0) }) else { continue }
+            if let value = firstValidAmount(in: line, regex: regex), value >= 100 && value <= 50_000_000 {
+                return value
+            }
+            if index + 1 < lines.count,
+               let nextValue = firstValidAmount(in: lines[index + 1], regex: regex),
+               nextValue >= 100 && nextValue <= 50_000_000 {
+                return nextValue
+            }
+        }
+        return nil
+    }
+
+    private func extractLineItems(from lines: [String]) -> [ParsedReceiptLineItem] {
+        let skipKeywords = [
+            "total", "subtotal", "sub total", "grand total", "bayar", "tunai", "cash",
+            "kembalian", "change", "pb1", "ppn", "pajak", "tax", "service", "layanan",
+            "diskon", "discount", "potongan", "voucher", "qris", "debit", "kredit",
+            "berhasil", "admin", "biaya"
+        ]
+        let itemRegex = try? NSRegularExpression(
+            pattern: #"^(.+?)\s+(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{4,9}(?:[.,]\d{1,2}|,-)?)$"#,
+            options: [.caseInsensitive]
+        )
+
+        var items: [ParsedReceiptLineItem] = []
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+            guard !skipKeywords.contains(where: { lower.contains($0) }) else { continue }
+            guard let match = itemRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+                  let nameRange = Range(match.range(at: 1), in: trimmed),
+                  let priceRange = Range(match.range(at: 2), in: trimmed) else {
+                continue
+            }
+
+            let name = String(trimmed[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard name.count >= 2, name.rangeOfCharacter(from: .letters) != nil else { continue }
+            if let price = CurrencyFormatter.parseIDR(String(trimmed[priceRange])), price >= 1_000 && price <= 50_000_000 {
+                items.append(ParsedReceiptLineItem(name: name, amount: price))
+            }
+        }
+        return items
     }
 
     private func extractAmount(from lines: [String]) -> Double? {
@@ -114,7 +253,7 @@ final class ReceiptParserService: Sendable {
             }
         }
 
-        let currencyPattern = #"(?:rp|idr)\.?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d{3,12})"#
+        let currencyPattern = #"(?:rp|idr)\.?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2}|,-)?|\d{3,12})"#
         let currencyRegex = try? NSRegularExpression(pattern: currencyPattern, options: [.caseInsensitive])
         var currencyCandidates: [Double] = []
 

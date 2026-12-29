@@ -8,6 +8,7 @@ struct KepingBackupSnapshot: Codable {
     var categories: [CategoryDTO]
     var transactions: [TransactionDTO]
     var recurringTransactions: [RecurringTransactionDTO]
+    var splitReceivables: [SplitReceivableDTO]?
 
     struct WalletDTO: Codable {
         var id: UUID
@@ -37,6 +38,7 @@ struct KepingBackupSnapshot: Codable {
     struct TransactionDTO: Codable {
         var id: UUID
         var amount: Double
+        var adminFee: Double?
         var typeRaw: String
         var date: Date
         var note: String
@@ -63,6 +65,19 @@ struct KepingBackupSnapshot: Codable {
         var categoryID: UUID?
         var createdAt: Date
     }
+
+    struct SplitReceivableDTO: Codable {
+        var id: UUID
+        var personName: String
+        var amount: Double
+        var note: String
+        var date: Date
+        var isSettled: Bool
+        var settledDate: Date?
+        var sourceWalletID: UUID?
+        var settledWalletID: UUID?
+        var createdAt: Date
+    }
 }
 
 enum BackupJSONError: LocalizedError {
@@ -85,6 +100,7 @@ enum BackupJSONService {
         let categories = try context.fetch(FetchDescriptor<Category>())
         let transactions = try context.fetch(FetchDescriptor<Transaction>())
         let recurring = try context.fetch(FetchDescriptor<RecurringTransaction>())
+        let receivables = try context.fetch(FetchDescriptor<SplitReceivable>())
 
         let snapshot = KepingBackupSnapshot(
             version: 1,
@@ -120,6 +136,7 @@ enum BackupJSONService {
                 .init(
                     id: $0.id,
                     amount: $0.amount,
+                    adminFee: $0.adminFee,
                     typeRaw: $0.typeRaw,
                     date: $0.date,
                     note: $0.note,
@@ -145,6 +162,20 @@ enum BackupJSONService {
                     walletID: $0.wallet?.id,
                     destinationWalletID: $0.destinationWallet?.id,
                     categoryID: $0.category?.id,
+                    createdAt: $0.createdAt
+                )
+            },
+            splitReceivables: receivables.map {
+                .init(
+                    id: $0.id,
+                    personName: $0.personName,
+                    amount: $0.amount,
+                    note: $0.note,
+                    date: $0.date,
+                    isSettled: $0.isSettled,
+                    settledDate: $0.settledDate,
+                    sourceWalletID: $0.sourceWallet?.id,
+                    settledWalletID: $0.settledWallet?.id,
                     createdAt: $0.createdAt
                 )
             }
@@ -181,6 +212,7 @@ enum BackupJSONService {
             throw BackupJSONError.unsupportedVersion
         }
 
+        try context.delete(model: SplitReceivable.self)
         try context.delete(model: Transaction.self)
         try context.delete(model: RecurringTransaction.self)
         try context.delete(model: Wallet.self)
@@ -225,6 +257,7 @@ enum BackupJSONService {
             let tx = Transaction(
                 id: dto.id,
                 amount: dto.amount,
+                adminFee: dto.adminFee ?? 0,
                 type: TransactionType(rawValue: dto.typeRaw) ?? .expense,
                 date: dto.date,
                 note: dto.note,
@@ -252,6 +285,22 @@ enum BackupJSONService {
                 wallet: dto.walletID.flatMap { walletMap[$0] },
                 destinationWallet: dto.destinationWalletID.flatMap { walletMap[$0] },
                 category: dto.categoryID.flatMap { categoryMap[$0] },
+                createdAt: dto.createdAt
+            )
+            context.insert(rec)
+        }
+
+        for dto in snapshot.splitReceivables ?? [] {
+            let rec = SplitReceivable(
+                id: dto.id,
+                personName: dto.personName,
+                amount: dto.amount,
+                note: dto.note,
+                date: dto.date,
+                isSettled: dto.isSettled,
+                settledDate: dto.settledDate,
+                sourceWallet: dto.sourceWalletID.flatMap { walletMap[$0] },
+                settledWallet: dto.settledWalletID.flatMap { walletMap[$0] },
                 createdAt: dto.createdAt
             )
             context.insert(rec)

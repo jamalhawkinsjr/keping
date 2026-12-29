@@ -21,6 +21,7 @@ enum TransactionType: String, Codable, CaseIterable, Identifiable {
 final class Transaction {
     var id: UUID
     var amount: Double
+    var adminFee: Double
     var typeRaw: String
     var date: Date
     var note: String
@@ -41,6 +42,7 @@ final class Transaction {
     init(
         id: UUID = UUID(),
         amount: Double,
+        adminFee: Double = 0,
         type: TransactionType,
         date: Date = .now,
         note: String = "",
@@ -54,6 +56,7 @@ final class Transaction {
     ) {
         self.id = id
         self.amount = amount
+        self.adminFee = adminFee
         self.typeRaw = type.rawValue
         self.date = date
         self.note = note

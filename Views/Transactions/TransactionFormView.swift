@@ -15,6 +15,7 @@ struct TransactionFormView: View {
 
     @State private var type: TransactionType = .expense
     @State private var amount: Double = 0
+    @State private var adminFee: Double = 0
     @State private var selectedWalletID: UUID?
     @State private var selectedDestinationWalletID: UUID?
     @State private var selectedCategoryID: UUID?
@@ -77,6 +78,10 @@ struct TransactionFormView: View {
                     }
 
                     CurrencyTextField(title: "Nominal", amount: $amount)
+
+                    if type == .transfer {
+                        CurrencyTextField(title: "Biaya Admin (opsional, mis. 2.500)", amount: $adminFee)
+                    }
                 }
 
                 Section("Dompet & Kategori") {
@@ -198,6 +203,7 @@ struct TransactionFormView: View {
         if let tx = transactionToEdit {
             type = tx.type
             amount = tx.amount
+            adminFee = tx.adminFee
             selectedWalletID = tx.wallet?.id
             selectedDestinationWalletID = tx.destinationWallet?.id
             selectedCategoryID = tx.category?.id
@@ -211,6 +217,7 @@ struct TransactionFormView: View {
         } else if let source = duplicateFrom {
             type = source.type
             amount = source.amount
+            adminFee = source.adminFee
             selectedWalletID = source.wallet?.id
             selectedDestinationWalletID = source.destinationWallet?.id
             selectedCategoryID = source.category?.id
@@ -226,8 +233,20 @@ struct TransactionFormView: View {
             if let file = parsed.receiptFilename {
                 receiptImage = ReceiptImageStore.load(filename: file)
             }
-            selectedWalletID = wallets.first?.id
-            syncDefaultCategory()
+
+            if let walletHint = parsed.suggestedWalletHint?.lowercased(),
+               let matchedWallet = wallets.first(where: { $0.name.lowercased().contains(walletHint) }) {
+                selectedWalletID = matchedWallet.id
+            } else {
+                selectedWalletID = wallets.first?.id
+            }
+
+            if let categoryHint = parsed.suggestedCategoryHint?.lowercased(),
+               let matchedCategory = filteredCategories.first(where: { $0.name.lowercased() == categoryHint }) {
+                selectedCategoryID = matchedCategory.id
+            } else {
+                syncDefaultCategory()
+            }
             syncDefaultDestinationWallet()
         } else {
             selectedWalletID = wallets.first?.id
@@ -260,6 +279,7 @@ struct TransactionFormView: View {
         let destWallet = type == .transfer ? wallets.first { $0.id == selectedDestinationWalletID } : nil
         let category = type == .transfer ? nil : categories.first { $0.id == selectedCategoryID }
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveAdminFee = type == .transfer ? max(0, adminFee) : 0
 
         var finalReceiptFilename = receiptFilename
         if let newData = pendingImageData {
@@ -276,6 +296,7 @@ struct TransactionFormView: View {
         if let tx = transactionToEdit {
             tx.type = type
             tx.amount = amount
+            tx.adminFee = effectiveAdminFee
             tx.wallet = wallet
             tx.destinationWallet = destWallet
             tx.category = category
@@ -285,6 +306,7 @@ struct TransactionFormView: View {
         } else {
             let newTx = Transaction(
                 amount: amount,
+                adminFee: effectiveAdminFee,
                 type: type,
                 date: date,
                 note: trimmedNote,

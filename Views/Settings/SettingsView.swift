@@ -23,6 +23,12 @@ struct SettingsView: View {
                     } label: {
                         Label("Transaksi Berulang", systemImage: "repeat")
                     }
+
+                    NavigationLink {
+                        ReceivablesListView()
+                    } label: {
+                        Label("Talangan & Split Bill", systemImage: "person.2")
+                    }
                 }
 
                 Section("Laporan & Backup Data") {

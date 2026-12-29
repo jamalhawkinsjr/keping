@@ -76,10 +76,12 @@ struct TransactionListView: View {
                                             .foregroundStyle(group.netAmount > 0 ? KepingTheme.income : KepingTheme.expense)
                                     }
                                 }
+                                .textCase(nil)
                             }
                         }
                     }
                     .listStyle(.insetGrouped)
+                    .contentMargins(.bottom, 88, for: .scrollContent)
                 }
             }
             .navigationTitle("Transaksi")
@@ -171,6 +173,9 @@ struct TransactionListView: View {
         case .transfer:
             let from = tx.wallet?.name ?? "-"
             let to = tx.destinationWallet?.name ?? "-"
+            if tx.adminFee > 0 {
+                return "\(from) ke \(to) · Admin \(CurrencyFormatter.format(tx.adminFee))"
+            }
             return "\(from) ke \(to)"
         case .income, .expense:
             let cat = tx.isAdjustment ? "Penyesuaian Saldo" : (tx.category?.name ?? "Tanpa Kategori")

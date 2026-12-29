@@ -1,6 +1,46 @@
 import Foundation
 import UIKit
 
+enum ExportPeriod: String, CaseIterable, Identifiable {
+    case weekly = "Mingguan"
+    case monthly = "Bulanan"
+    case yearly = "Tahunan"
+    case custom = "Rentang Kustom"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .custom: return "Kustom"
+        default: return rawValue
+        }
+    }
+
+    func dateRange(reference: Date = .now, customStart: Date = .now, customEnd: Date = .now) -> ClosedRange<Date> {
+        let calendar = Calendar.current
+        switch self {
+        case .weekly:
+            let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: reference)) ?? reference
+            let end = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: reference) ?? reference
+            return start...end
+        case .monthly:
+            let comps = calendar.dateComponents([.year, .month], from: reference)
+            let start = calendar.date(from: comps) ?? reference
+            let end = calendar.date(byAdding: DateComponents(month: 1, second: -1), to: start) ?? reference
+            return start...end
+        case .yearly:
+            let comps = calendar.dateComponents([.year], from: reference)
+            let start = calendar.date(from: comps) ?? reference
+            let end = calendar.date(byAdding: DateComponents(year: 1, second: -1), to: start) ?? reference
+            return start...end
+        case .custom:
+            let start = calendar.startOfDay(for: min(customStart, customEnd))
+            let end = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: max(customStart, customEnd)) ?? max(customStart, customEnd)
+            return start...end
+        }
+    }
+}
+
 enum ExportPDFService {
     private static let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
     private static let margin: CGFloat = 40

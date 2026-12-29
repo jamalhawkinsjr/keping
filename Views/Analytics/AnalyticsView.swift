@@ -30,7 +30,7 @@ struct AnalyticsView: View {
                 Section {
                     Picker("Periode", selection: $viewModel.selectedPeriod) {
                         ForEach(ExportPeriod.allCases) { period in
-                            Text(period.rawValue).tag(period)
+                            Text(period.shortLabel).tag(period)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -173,6 +173,7 @@ struct AnalyticsView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .contentMargins(.bottom, 88, for: .scrollContent)
             .navigationTitle("Analitik")
         }
     }

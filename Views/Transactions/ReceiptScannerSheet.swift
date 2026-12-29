@@ -5,8 +5,17 @@ import UIKit
 struct ReceiptScannerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
-    let onParsed: (ParsedReceiptData) -> Void
+    enum ScanDestination: String, CaseIterable, Identifiable {
+        case transaction = "Catat Transaksi"
+        case splitBill = "Split Bill"
 
+        var id: String { rawValue }
+    }
+
+    let onParsedForTransaction: (ParsedReceiptData) -> Void
+    let onParsedForSplitBill: (ParsedReceiptData) -> Void
+
+    @State private var destination: ScanDestination = .transaction
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showingCamera = false
     @State private var isProcessing = false
@@ -14,7 +23,16 @@ struct ReceiptScannerSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
+            VStack(spacing: 22) {
+                Picker("Tujuan Hasil Scan", selection: $destination) {
+                    ForEach(ScanDestination.allCases) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+
                 Spacer()
 
                 if isProcessing {
@@ -27,14 +45,18 @@ struct ReceiptScannerSheet: View {
                     }
                 } else {
                     VStack(spacing: 12) {
-                        Image(systemName: "doc.viewfinder")
+                        Image(systemName: destination == .splitBill ? "person.2.crop.square.stack" : "doc.viewfinder")
                             .font(.system(size: 48))
                             .foregroundStyle(KepingTheme.accent)
 
-                        Text("Scan Struk atau Screenshot")
+                        Text(destination == .splitBill ? "Scan Struk untuk Split Bill" : "Scan Struk atau Screenshot")
                             .font(.title3.weight(.semibold))
 
-                        Text("Semua pembacaan teks berjalan offline di perangkat Anda menggunakan Apple Vision.")
+                        Text(
+                            destination == .splitBill
+                                ? "Daftar item, pajak, dan service charge akan dibaca secara offline untuk dibagi bersama teman."
+                                : "Nominal, tanggal, dompet, dan kategori akan dibaca otomatis secara offline dengan Apple Vision."
+                        )
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -139,7 +161,12 @@ struct ReceiptScannerSheet: View {
         do {
             var parsed = try await ReceiptParserService.shared.parse(image: image)
             parsed.receiptFilename = filename
-            onParsed(parsed)
+            switch destination {
+            case .transaction:
+                onParsedForTransaction(parsed)
+            case .splitBill:
+                onParsedForSplitBill(parsed)
+            }
         } catch {
             errorMessage = error.localizedDescription
             HapticManager.notify(.error)
