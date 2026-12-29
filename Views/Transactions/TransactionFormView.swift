@@ -226,6 +226,7 @@ struct TransactionFormView: View {
         } else if let parsed = prefill {
             type = parsed.transactionType
             amount = parsed.amount ?? 0
+            adminFee = parsed.adminFee ?? 0
             date = parsed.date ?? .now
             note = parsed.merchant
             receiptFilename = parsed.receiptFilename

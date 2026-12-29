@@ -26,7 +26,8 @@ struct LogScreenshotIntent: AppIntent {
                 transactionTypeRaw: (parsed?.transactionType ?? .expense).rawValue,
                 receiptFilename: savedFilename,
                 suggestedWalletHint: parsed?.suggestedWalletHint,
-                suggestedCategoryHint: parsed?.suggestedCategoryHint
+                suggestedCategoryHint: parsed?.suggestedCategoryHint,
+                adminFee: parsed?.adminFee
             )
             PendingScanStore.save(payload)
         } else {

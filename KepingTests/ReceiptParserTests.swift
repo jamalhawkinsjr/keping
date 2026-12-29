@@ -94,8 +94,42 @@ final class ReceiptParserTests: XCTestCase {
         let parsed = parser.parseLines(lines)
         XCTAssertEqual(parsed.transactionType, .expense)
         XCTAssertEqual(parsed.amount, 202_500)
+        XCTAssertEqual(parsed.adminFee, 2_500)
         XCTAssertEqual(parsed.suggestedWalletHint, "BRI")
         XCTAssertEqual(parsed.suggestedCategoryHint, "Tagihan & Utilitas")
+    }
+
+    func testTransferProofExtractsBIFastAndRealtimeTransferFees() {
+        let biFastBlocks: [OCRTextBlock] = [
+            OCRTextBlock(text: "myBCA", boundingBox: CGRect(x: 0.40, y: 0.90, width: 0.20, height: 0.03)),
+            OCRTextBlock(text: "Transfer Berhasil", boundingBox: CGRect(x: 0.28, y: 0.84, width: 0.44, height: 0.025)),
+            OCRTextBlock(text: "Penerima: Budi Santoso", boundingBox: CGRect(x: 0.10, y: 0.74, width: 0.60, height: 0.02)),
+            OCRTextBlock(text: "Nominal Transfer", boundingBox: CGRect(x: 0.10, y: 0.66, width: 0.35, height: 0.02)),
+            OCRTextBlock(text: "Rp 500.000,00", boundingBox: CGRect(x: 0.60, y: 0.66, width: 0.30, height: 0.02)),
+            OCRTextBlock(text: "Biaya Transfer", boundingBox: CGRect(x: 0.10, y: 0.60, width: 0.30, height: 0.02)),
+            OCRTextBlock(text: "Rp 2.500,00", boundingBox: CGRect(x: 0.65, y: 0.60, width: 0.25, height: 0.02)),
+            OCRTextBlock(text: "Total Transaksi", boundingBox: CGRect(x: 0.10, y: 0.54, width: 0.30, height: 0.02)),
+            OCRTextBlock(text: "Rp 502.500,00", boundingBox: CGRect(x: 0.60, y: 0.54, width: 0.30, height: 0.02))
+        ]
+
+        let biFast = parser.parseBlocks(biFastBlocks)
+        XCTAssertEqual(biFast.amount, 502_500)
+        XCTAssertEqual(biFast.adminFee, 2_500)
+        XCTAssertEqual(biFast.suggestedWalletHint, "BCA")
+        XCTAssertEqual(biFast.merchant, "Budi Santoso")
+
+        let realtimeLines = [
+            "Livin' by Mandiri",
+            "Transfer Berhasil",
+            "Tujuan: Bank BNI",
+            "Nominal Transfer Rp 1.000.000",
+            "Biaya Admin Rp 6.500",
+            "Total Bayar Rp 1.006.500"
+        ]
+        let realtime = parser.parseLines(realtimeLines)
+        XCTAssertEqual(realtime.amount, 1_006_500)
+        XCTAssertEqual(realtime.adminFee, 6_500)
+        XCTAssertEqual(realtime.suggestedWalletHint, "Mandiri")
     }
 
     func testExpenseOVOGrabCar() {

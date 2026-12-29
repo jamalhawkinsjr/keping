@@ -26,6 +26,7 @@ struct ParsedReceiptData: Equatable, Sendable {
     var lineItems: [ParsedReceiptLineItem] = []
     var taxAmount: Double? = nil
     var serviceChargeAmount: Double? = nil
+    var adminFee: Double? = nil
 }
 
 enum ReceiptParserError: LocalizedError {
@@ -74,6 +75,7 @@ final class ReceiptParserService: Sendable {
         let categoryHint = detectCategoryHint(from: rawText, merchant: merchant, type: type)
         let taxAmount = extractCharge(from: lines, keywords: ["pb1", "pb 1", "ppn", "pajak", "tax", "vat"])
         let serviceAmount = extractCharge(from: lines, keywords: ["service charge", "service", "layanan", "biaya layanan", "svc"])
+        let adminFee = extractCharge(from: lines, keywords: ["biaya transfer", "biaya admin", "biaya bi-fast", "biaya transaksi", "admin fee", "biaya"])
         let lineItems = extractLineItems(from: lines)
 
         return ParsedReceiptData(
@@ -87,7 +89,8 @@ final class ReceiptParserService: Sendable {
             suggestedCategoryHint: categoryHint,
             lineItems: lineItems,
             taxAmount: taxAmount,
-            serviceChargeAmount: serviceAmount
+            serviceChargeAmount: serviceAmount,
+            adminFee: adminFee
         )
     }
 

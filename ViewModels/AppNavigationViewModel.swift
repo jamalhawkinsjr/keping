@@ -91,7 +91,8 @@ final class AppNavigationViewModel {
                 rawText: "",
                 receiptFilename: payload.receiptFilename,
                 suggestedWalletHint: payload.suggestedWalletHint,
-                suggestedCategoryHint: payload.suggestedCategoryHint
+                suggestedCategoryHint: payload.suggestedCategoryHint,
+                adminFee: payload.adminFee
             )
             openReview(with: parsed)
         } else if PendingScanStore.consumeOpenScanner() {
