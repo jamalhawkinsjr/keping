@@ -4,9 +4,19 @@ import SwiftUI
 @main
 struct KepingApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppPreferenceKeys.theme) private var themeRaw: String = AppThemePreference.system.rawValue
+    @AppStorage(AppPreferenceKeys.language) private var languageRaw: String = AppLanguagePreference.indonesian.rawValue
     @State private var navigation = AppNavigationViewModel()
 
     private static let isUITestDemo = CommandLine.arguments.contains("-UITestSeedDemoData")
+
+    private var themePreference: AppThemePreference {
+        AppThemePreference(rawValue: themeRaw) ?? .system
+    }
+
+    private var languagePreference: AppLanguagePreference {
+        AppLanguagePreference(rawValue: languageRaw) ?? .indonesian
+    }
 
     private let modelContainer: ModelContainer = {
         let schema = Schema([
@@ -14,7 +24,8 @@ struct KepingApp: App {
             Category.self,
             Transaction.self,
             RecurringTransaction.self,
-            SplitReceivable.self
+            SplitReceivable.self,
+            WalletValueSnapshot.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITestDemo)
         do {
@@ -28,7 +39,8 @@ struct KepingApp: App {
         WindowGroup {
             MainTabView(navigation: navigation)
                 .tint(KepingTheme.accent)
-                .environment(\.locale, Locale(identifier: "id_ID"))
+                .preferredColorScheme(themePreference.colorScheme)
+                .environment(\.locale, languagePreference.locale)
                 .onAppear {
                     let context = modelContainer.mainContext
                     DefaultDataSeeder.seedIfNeeded(context: context)

@@ -24,10 +24,11 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 
 ## Fitur Utama
 
-### 1. Dompet, Rekonsiliasi Saldo & Kartu Kredit
-- Kelola banyak dompet sekaligus: **Tunai**, **Rekening Bank**, **E-Wallet**, **Tabungan**, dan **Kartu Kredit** dengan SF Symbols, warna, saldo awal, serta opsi *Kecualikan dari Total Net Worth*.
+### 1. Dompet, Investasi, Edit Saldo & Kartu Kredit
+- Kelola banyak dompet sekaligus: **Tunai**, **Rekening Bank**, **E-Wallet**, **Tabungan**, **Investasi**, dan **Kartu Kredit** dengan SF Symbols, warna, saldo awal, serta opsi *Kecualikan dari Total Net Worth*.
+- **Dompet Investasi & Grafik Nilai:** Hitung otomatis **keuntungan atau kerugian (`Rp` dan `%`)** dari saldo awal lengkap dengan grafik perkembangan nilai (**Swift Charts**) setiap kali Anda memperbarui saldo.
 - **Siklus Kartu Kredit:** Catat **Limit Kredit** dengan indikator rasio pemakaian, **Tanggal Cetak Tagihan**, **Tanggal Jatuh Tempo**, pengingat notifikasi lokal otomatis pada **H-3** dan **Hari H**, serta tombol **Bayar Tagihan** (transfer dari rekening ke kartu kredit).
-- **Rekonsiliasi Saldo:** Masukkan saldo aktual di rekening asli dari halaman detail dompet; Keping menghitung selisihnya dan membuat transaksi penyesuaian otomatis tanpa merusak riwayat sebelumnya.
+- **Edit Saldo:** Masukkan saldo aktual terbaru dari halaman detail dompet; Keping menghitung selisihnya, mencatat penyesuaian otomatis tanpa merusak riwayat sebelumnya, dan merekam titik grafik perkembangan saldo.
 
 ### 2. Pencatatan Transaksi, Biaya Admin Transfer & Jadwal Berulang
 - **3 Tipe Transaksi:** Pemasukan (*Income*), Pengeluaran (*Expense*), dan **Transfer antar dompet** (tidak dihitung sebagai pemasukan/pengeluaran di analitik).

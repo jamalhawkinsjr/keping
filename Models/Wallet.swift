@@ -6,6 +6,7 @@ enum WalletType: String, Codable, CaseIterable, Identifiable {
     case bank = "Rekening Bank"
     case eWallet = "E-Wallet"
     case savings = "Tabungan"
+    case investment = "Investasi"
     case creditCard = "Kartu Kredit"
 
     var id: String { rawValue }
@@ -16,6 +17,7 @@ enum WalletType: String, Codable, CaseIterable, Identifiable {
         case .bank: return "building.columns"
         case .eWallet: return "iphone.radiowaves.left.and.right"
         case .savings: return "tray.full"
+        case .investment: return "chart.line.uptrend.xyaxis"
         case .creditCard: return "creditcard"
         }
     }
@@ -53,6 +55,9 @@ final class Wallet {
     @Relationship(deleteRule: .nullify, inverse: \SplitReceivable.settledWallet)
     var splitReceivablesSettled: [SplitReceivable]
 
+    @Relationship(deleteRule: .cascade, inverse: \WalletValueSnapshot.wallet)
+    var valueSnapshots: [WalletValueSnapshot]
+
     var type: WalletType {
         get { WalletType(rawValue: typeRaw) ?? .cash }
         set { typeRaw = newValue.rawValue }
@@ -60,6 +65,10 @@ final class Wallet {
 
     var isCreditCard: Bool {
         type == .creditCard
+    }
+
+    var isInvestment: Bool {
+        type == .investment
     }
 
     var currentBalance: Double {
@@ -77,6 +86,15 @@ final class Wallet {
             tx.type == .transfer ? partial + tx.amount : partial
         }
         return initialBalance + outgoingDelta + incomingDelta
+    }
+
+    var profitLossAmount: Double {
+        currentBalance - initialBalance
+    }
+
+    var profitLossPercentage: Double {
+        guard initialBalance > 0 else { return 0 }
+        return ((currentBalance - initialBalance) / initialBalance) * 100.0
     }
 
     var creditUsed: Double {
@@ -124,5 +142,6 @@ final class Wallet {
         self.recurringIncoming = []
         self.splitReceivablesPaid = []
         self.splitReceivablesSettled = []
+        self.valueSnapshots = []
     }
 }

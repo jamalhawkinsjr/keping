@@ -3,10 +3,24 @@ import SwiftData
 import SwiftUI
 
 struct AnalyticsView: View {
+    @AppStorage(AppPreferenceKeys.language) private var languageRaw: String = AppLanguagePreference.indonesian.rawValue
     @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
     @Query(sort: \Category.name) private var categories: [Category]
 
     @State private var viewModel = AnalyticsViewModel()
+
+    private func t(_ id: String, _ en: String) -> String {
+        L10n.t(id, en, languageRaw: languageRaw)
+    }
+
+    private func periodTitle(_ period: ExportPeriod) -> String {
+        switch period {
+        case .weekly: return t("Mingguan", "Weekly")
+        case .monthly: return t("Bulanan", "Monthly")
+        case .yearly: return t("Tahunan", "Yearly")
+        case .custom: return t("Kustom", "Custom")
+        }
+    }
 
     private var summary: (income: Double, expense: Double, net: Double, savingsRate: Double) {
         viewModel.summary(from: transactions)
@@ -28,26 +42,26 @@ struct AnalyticsView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Periode", selection: $viewModel.selectedPeriod) {
+                    Picker(t("Periode", "Period"), selection: $viewModel.selectedPeriod) {
                         ForEach(ExportPeriod.allCases) { period in
-                            Text(period.shortLabel).tag(period)
+                            Text(periodTitle(period)).tag(period)
                         }
                     }
                     .pickerStyle(.segmented)
 
                     if viewModel.selectedPeriod == .custom {
-                        DatePicker("Dari", selection: $viewModel.customStartDate, displayedComponents: .date)
-                        DatePicker("Sampai", selection: $viewModel.customEndDate, displayedComponents: .date)
+                        DatePicker(t("Dari", "From"), selection: $viewModel.customStartDate, displayedComponents: .date)
+                        DatePicker(t("Sampai", "To"), selection: $viewModel.customEndDate, displayedComponents: .date)
                     }
                 }
 
-                Section("Ringkasan Arus Kas") {
-                    LabeledContent("Pemasukan") {
+                Section(t("Ringkasan Arus Kas", "Cashflow Summary")) {
+                    LabeledContent(t("Pemasukan", "Income")) {
                         Text(CurrencyFormatter.format(summary.income))
                             .font(.body.weight(.semibold).monospacedDigit())
                             .foregroundStyle(KepingTheme.income)
                     }
-                    LabeledContent("Pengeluaran") {
+                    LabeledContent(t("Pengeluaran", "Expense")) {
                         Text(CurrencyFormatter.format(summary.expense))
                             .font(.body.weight(.semibold).monospacedDigit())
                             .foregroundStyle(KepingTheme.expense)
@@ -64,9 +78,9 @@ struct AnalyticsView: View {
                     }
                 }
 
-                Section("Komposisi Pengeluaran per Kategori") {
+                Section(t("Komposisi Pengeluaran per Kategori", "Spending by Category")) {
                     if slices.isEmpty {
-                        Text("Belum ada pengeluaran pada periode ini.")
+                        Text(t("Belum ada pengeluaran pada periode ini.", "No expenses in this period."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -100,9 +114,12 @@ struct AnalyticsView: View {
                     }
                 }
 
-                Section("Tren Arus Kas") {
+                Section(t("Tren Arus Kas", "Cashflow Trend")) {
                     if cashflowPoints.allSatisfy({ $0.income == 0 && $0.expense == 0 }) {
-                        Text("Belum ada aktivitas pemasukan atau pengeluaran pada periode ini.")
+                        Text(t(
+                            "Belum ada aktivitas pemasukan atau pengeluaran pada periode ini.",
+                            "No income or expense activity in this period."
+                        ))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -110,17 +127,17 @@ struct AnalyticsView: View {
                             ForEach(cashflowPoints) { point in
                                 BarMark(
                                     x: .value("Periode", point.label),
-                                    y: .value("Pemasukan", point.income)
+                                    y: .value(t("Pemasukan", "Income"), point.income)
                                 )
                                 .foregroundStyle(KepingTheme.income)
-                                .position(by: .value("Tipe", "Pemasukan"))
+                                .position(by: .value("Tipe", t("Pemasukan", "Income")))
 
                                 BarMark(
                                     x: .value("Periode", point.label),
-                                    y: .value("Pengeluaran", point.expense)
+                                    y: .value(t("Pengeluaran", "Expense"), point.expense)
                                 )
                                 .foregroundStyle(KepingTheme.expense)
-                                .position(by: .value("Tipe", "Pengeluaran"))
+                                .position(by: .value("Tipe", t("Pengeluaran", "Expense")))
                             }
                         }
                         .chartYAxis {
@@ -146,10 +163,10 @@ struct AnalyticsView: View {
 
                     if budgets.items.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Belum ada anggaran bulanan yang diatur.")
+                            Text(t("Belum ada anggaran bulanan yang diatur.", "No monthly budgets configured yet."))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                            NavigationLink("Atur Anggaran di Kategori") {
+                            NavigationLink(t("Atur Anggaran di Kategori", "Set Budgets in Categories")) {
                                 CategoryManagerView()
                             }
                             .font(.subheadline.weight(.medium))
@@ -162,9 +179,9 @@ struct AnalyticsView: View {
                     }
                 } header: {
                     HStack {
-                        Text("Anggaran Bulanan")
+                        Text(t("Anggaran Bulanan", "Monthly Budgets"))
                         Spacer()
-                        NavigationLink("Kelola") {
+                        NavigationLink(t("Kelola", "Manage")) {
                             CategoryManagerView()
                         }
                         .font(.caption.weight(.medium))
@@ -174,7 +191,7 @@ struct AnalyticsView: View {
             }
             .listStyle(.insetGrouped)
             .contentMargins(.bottom, 88, for: .scrollContent)
-            .navigationTitle("Analitik")
+            .navigationTitle(t("Analitik", "Analytics"))
         }
     }
 }

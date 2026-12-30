@@ -23,7 +23,11 @@ final class DashboardViewModel {
     }
 
     func regularWallets(from wallets: [Wallet]) -> [Wallet] {
-        wallets.filter { !$0.isCreditCard }.sorted { $0.createdAt < $1.createdAt }
+        wallets.filter { !$0.isCreditCard && !$0.isInvestment }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func investmentWallets(from wallets: [Wallet]) -> [Wallet] {
+        wallets.filter(\.isInvestment).sorted { $0.createdAt < $1.createdAt }
     }
 
     func creditCards(from wallets: [Wallet]) -> [Wallet] {

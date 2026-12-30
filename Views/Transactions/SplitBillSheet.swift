@@ -108,26 +108,37 @@ struct SplitBillSheet: View {
                 }
                 .padding(.vertical, 4)
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
                         Button {
                             scanError = nil
                             showingCamera = true
                         } label: {
-                            Label("Kamera", systemImage: "camera")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Image(systemName: "camera.fill")
+                                Text("Kamera")
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .background(KepingTheme.accent, in: RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(KepingTheme.accent)
+                        .buttonStyle(.plain)
                     }
 
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("Pilih Struk", systemImage: "doc.viewfinder")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.viewfinder")
+                            Text("Pilih Struk")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(KepingTheme.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(KepingTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
                 }
                 .padding(.vertical, 2)
             }
@@ -164,8 +175,7 @@ struct SplitBillSheet: View {
             Picker("Kategori", selection: $selectedCategoryID) {
                 Text("Tanpa Kategori").tag(Optional<UUID>.none)
                 ForEach(expenseCategories) { category in
-                    Label(category.name, systemImage: category.iconName)
-                        .tag(Optional(category.id))
+                    Text(category.name).tag(Optional(category.id))
                 }
             }
         }

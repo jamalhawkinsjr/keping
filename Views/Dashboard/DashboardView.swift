@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct DashboardView: View {
+    @AppStorage(AppPreferenceKeys.language) private var languageRaw: String = AppLanguagePreference.indonesian.rawValue
     @Query(sort: \Wallet.createdAt) private var wallets: [Wallet]
     @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
     @Query(sort: \SplitReceivable.date, order: .reverse) private var receivables: [SplitReceivable]
@@ -9,6 +10,10 @@ struct DashboardView: View {
     let navigation: AppNavigationViewModel
     @State private var viewModel = DashboardViewModel()
     @State private var showingAddWallet = false
+
+    private func t(_ id: String, _ en: String) -> String {
+        L10n.t(id, en, languageRaw: languageRaw)
+    }
 
     private var netWorth: Double {
         viewModel.totalNetWorth(wallets: wallets)
@@ -20,6 +25,10 @@ struct DashboardView: View {
 
     private var regularWallets: [Wallet] {
         viewModel.regularWallets(from: wallets)
+    }
+
+    private var investmentWallets: [Wallet] {
+        viewModel.investmentWallets(from: wallets)
     }
 
     private var creditCards: [Wallet] {
@@ -40,7 +49,7 @@ struct DashboardView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Total Kekayaan Bersih")
+                            Text(t("Total Kekayaan Bersih", "Total Net Worth"))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Text(CurrencyFormatter.format(netWorth))
@@ -55,7 +64,7 @@ struct DashboardView: View {
 
                         HStack(spacing: 16) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Label("Pemasukan", systemImage: "arrow.down.left")
+                                Label(t("Pemasukan", "Income"), systemImage: "arrow.down.left")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(CurrencyFormatter.format(monthly.income))
@@ -65,7 +74,7 @@ struct DashboardView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                             VStack(alignment: .leading, spacing: 3) {
-                                Label("Pengeluaran", systemImage: "arrow.up.right")
+                                Label(t("Pengeluaran", "Expense"), systemImage: "arrow.up.right")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(CurrencyFormatter.format(monthly.expense))
@@ -77,11 +86,11 @@ struct DashboardView: View {
                     }
                     .padding(.vertical, 6)
                 } header: {
-                    Text("Ringkasan Bulan Ini")
+                    Text(t("Ringkasan Bulan Ini", "This Month Summary"))
                 }
 
                 if !activeReceivables.isEmpty {
-                    Section("Talangan & Piutang") {
+                    Section(t("Talangan & Piutang", "Split Bill & Advances")) {
                         NavigationLink {
                             ReceivablesListView()
                         } label: {
@@ -92,9 +101,12 @@ struct DashboardView: View {
                                     .frame(width: 28, height: 28)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Belum Lunas")
+                                    Text(t("Belum Lunas", "Unsettled"))
                                         .font(.body.weight(.medium))
-                                    Text("\(activeReceivables.count) orang belum melunasi")
+                                    Text(t(
+                                        "\(activeReceivables.count) orang belum melunasi",
+                                        "\(activeReceivables.count) pending settlement(s)"
+                                    ))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -113,10 +125,13 @@ struct DashboardView: View {
                 if wallets.isEmpty {
                     Section {
                         EmptyStateView(
-                            title: "Belum Ada Dompet",
-                            message: "Tambahkan dompet tunai, rekening bank, e-wallet, atau kartu kredit untuk mulai mencatat saldo.",
+                            title: t("Belum Ada Dompet", "No Wallets Yet"),
+                            message: t(
+                                "Tambahkan dompet tunai, rekening bank, e-wallet, investasi, atau kartu kredit untuk mulai mencatat saldo.",
+                                "Add a cash, bank, e-wallet, investment, or credit card account to start tracking your balance."
+                            ),
                             systemImage: "wallet.pass",
-                            actionTitle: "Tambah Dompet"
+                            actionTitle: t("Tambah Dompet", "Add Wallet")
                         ) {
                             showingAddWallet = true
                         }
@@ -124,7 +139,7 @@ struct DashboardView: View {
                     }
                 } else {
                     if !regularWallets.isEmpty {
-                        Section("Dompet & Rekening") {
+                        Section(t("Dompet & Rekening", "Wallets & Accounts")) {
                             ForEach(regularWallets) { wallet in
                                 NavigationLink {
                                     WalletDetailView(wallet: wallet)
@@ -135,8 +150,20 @@ struct DashboardView: View {
                         }
                     }
 
+                    if !investmentWallets.isEmpty {
+                        Section(t("Investasi", "Investments")) {
+                            ForEach(investmentWallets) { wallet in
+                                NavigationLink {
+                                    WalletDetailView(wallet: wallet)
+                                } label: {
+                                    WalletRowView(wallet: wallet)
+                                }
+                            }
+                        }
+                    }
+
                     if !creditCards.isEmpty {
-                        Section("Kartu Kredit") {
+                        Section(t("Kartu Kredit", "Credit Cards")) {
                             ForEach(creditCards) { card in
                                 NavigationLink {
                                     WalletDetailView(wallet: card)
@@ -150,13 +177,29 @@ struct DashboardView: View {
             }
             .listStyle(.insetGrouped)
             .contentMargins(.bottom, 88, for: .scrollContent)
-            .navigationTitle("keping")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
+                        Image("KepingLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 28, height: 28)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+
+                        Text("keping")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("keping")
+                }
+
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showingAddWallet = true
                     } label: {
-                        Label("Tambah Dompet", systemImage: "plus.circle")
+                        Label(t("Tambah Dompet", "Add Wallet"), systemImage: "plus.circle")
                     }
                 }
             }

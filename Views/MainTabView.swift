@@ -1,32 +1,37 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @AppStorage(AppPreferenceKeys.language) private var languageRaw: String = AppLanguagePreference.indonesian.rawValue
     @Bindable var navigation: AppNavigationViewModel
+
+    private func t(_ id: String, _ en: String) -> String {
+        L10n.t(id, en, languageRaw: languageRaw)
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             TabView(selection: $navigation.selectedTab) {
                 DashboardView(navigation: navigation)
                     .tabItem {
-                        Label("Dashboard", systemImage: "house")
+                        Label(t("Dashboard", "Dashboard"), systemImage: "house")
                     }
                     .tag(AppTab.dashboard)
 
                 TransactionListView(navigation: navigation)
                     .tabItem {
-                        Label("Transaksi", systemImage: "list.bullet.rectangle")
+                        Label(t("Transaksi", "Transactions"), systemImage: "list.bullet.rectangle")
                     }
                     .tag(AppTab.transactions)
 
                 AnalyticsView()
                     .tabItem {
-                        Label("Analitik", systemImage: "chart.pie")
+                        Label(t("Analitik", "Analytics"), systemImage: "chart.pie")
                     }
                     .tag(AppTab.analytics)
 
                 SettingsView()
                     .tabItem {
-                        Label("Pengaturan", systemImage: "gearshape")
+                        Label(t("Pengaturan", "Settings"), systemImage: "gearshape")
                     }
                     .tag(AppTab.settings)
             }

@@ -22,9 +22,16 @@ struct QuickActionProvider: TimelineProvider {
 
 struct QuickActionWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private let scanURL = URL(string: "financetracker://scan-screenshot")!
     private let addURL = URL(string: "financetracker://add-transaction")!
+    private let brandGreen = Color(red: 5/255, green: 76/255, blue: 57/255)
+    private let accentGreen = Color(red: 15/255, green: 118/255, blue: 110/255)
+
+    private var isFullColor: Bool {
+        renderingMode == .fullColor
+    }
 
     var body: some View {
         switch family {
@@ -41,7 +48,7 @@ struct QuickActionWidgetView: View {
                 Image(systemName: "doc.viewfinder")
                     .font(.title3.weight(.semibold))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Keping")
+                    Text("keping")
                         .font(.headline)
                     Text("Scan Struk Cepat")
                         .font(.caption)
@@ -50,41 +57,111 @@ struct QuickActionWidgetView: View {
             }
             .widgetURL(scanURL)
 
-        default:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image("KepingLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 20, height: 20)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
-                    Text("keping")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
+        case .systemMedium:
+            VStack(alignment: .leading, spacing: 12) {
+                headerRow
 
-                Link(destination: scanURL) {
-                    Label("Scan Struk", systemImage: "doc.viewfinder")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 10)
-                        .background(Color(red: 0.06, green: 0.46, blue: 0.43), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.white)
-                }
+                HStack(spacing: 10) {
+                    Link(destination: scanURL) {
+                        actionPill(
+                            title: "Scan Struk",
+                            systemImage: "doc.viewfinder",
+                            isPrimary: true
+                        )
+                    }
 
-                Link(destination: addURL) {
-                    Label("Input Manual", systemImage: "plus")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 10)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.primary)
+                    Link(destination: addURL) {
+                        actionPill(
+                            title: "Input Manual",
+                            systemImage: "square.and.pencil",
+                            isPrimary: false
+                        )
+                    }
                 }
             }
-            .containerBackground(.fill.tertiary, for: .widget)
+            .containerBackground(for: .widget) {
+                if isFullColor {
+                    Color(.systemBackground)
+                } else {
+                    Color.clear
+                }
+            }
+
+        default:
+            VStack(alignment: .leading, spacing: 10) {
+                headerRow
+                Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    Image(systemName: "doc.viewfinder")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(isFullColor ? accentGreen : .primary)
+                        .widgetAccentable()
+
+                    Text("Scan Struk")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text("Catat cepat offline")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .widgetURL(scanURL)
+            .containerBackground(for: .widget) {
+                if isFullColor {
+                    Color(.systemBackground)
+                } else {
+                    Color.clear
+                }
+            }
+        }
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: 6) {
+            if isFullColor {
+                Image("KepingLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                Image(systemName: "wallet.pass.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .widgetAccentable()
+            }
+
+            Text("keping")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.primary)
+
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private func actionPill(title: String, systemImage: String, isPrimary: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.semibold))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 10)
+        .foregroundStyle(isFullColor && isPrimary ? .white : .primary)
+        .background {
+            if isFullColor {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isPrimary ? brandGreen : Color(.secondarySystemBackground))
+            } else {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(.primary.opacity(isPrimary ? 0.55 : 0.28), lineWidth: 1.2)
+            }
         }
     }
 }
@@ -98,6 +175,6 @@ struct QuickActionWidget: Widget {
         }
         .configurationDisplayName("Aksi Cepat Keping")
         .description("Catat transaksi manual atau scan struk dalam 1 ketukan.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

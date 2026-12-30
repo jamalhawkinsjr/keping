@@ -9,6 +9,7 @@ struct KepingBackupSnapshot: Codable {
     var transactions: [TransactionDTO]
     var recurringTransactions: [RecurringTransactionDTO]
     var splitReceivables: [SplitReceivableDTO]?
+    var walletValueSnapshots: [WalletValueSnapshotDTO]?
 
     struct WalletDTO: Codable {
         var id: UUID
@@ -78,6 +79,14 @@ struct KepingBackupSnapshot: Codable {
         var settledWalletID: UUID?
         var createdAt: Date
     }
+
+    struct WalletValueSnapshotDTO: Codable {
+        var id: UUID
+        var date: Date
+        var value: Double
+        var note: String
+        var walletID: UUID?
+    }
 }
 
 enum BackupJSONError: LocalizedError {
@@ -104,6 +113,7 @@ enum BackupJSONService {
         let transactions = try context.fetch(FetchDescriptor<Transaction>())
         let recurring = try context.fetch(FetchDescriptor<RecurringTransaction>())
         let receivables = try context.fetch(FetchDescriptor<SplitReceivable>())
+        let snapshots = try context.fetch(FetchDescriptor<WalletValueSnapshot>())
 
         let snapshot = KepingBackupSnapshot(
             version: 1,
@@ -181,6 +191,15 @@ enum BackupJSONService {
                     settledWalletID: $0.settledWallet?.id,
                     createdAt: $0.createdAt
                 )
+            },
+            walletValueSnapshots: snapshots.map {
+                .init(
+                    id: $0.id,
+                    date: $0.date,
+                    value: $0.value,
+                    note: $0.note,
+                    walletID: $0.wallet?.id
+                )
             }
         )
 
@@ -220,6 +239,7 @@ enum BackupJSONService {
             throw BackupJSONError.unsupportedVersion
         }
 
+        try context.delete(model: WalletValueSnapshot.self)
         try context.delete(model: SplitReceivable.self)
         try context.delete(model: Transaction.self)
         try context.delete(model: RecurringTransaction.self)
@@ -312,6 +332,17 @@ enum BackupJSONService {
                 createdAt: dto.createdAt
             )
             context.insert(rec)
+        }
+
+        for dto in snapshot.walletValueSnapshots ?? [] {
+            let snap = WalletValueSnapshot(
+                id: dto.id,
+                date: dto.date,
+                value: dto.value,
+                note: dto.note,
+                wallet: dto.walletID.flatMap { walletMap[$0] }
+            )
+            context.insert(snap)
         }
 
         try context.save()

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TransactionListView: View {
     @Environment(\.modelContext) private var modelContext
+    @AppStorage(AppPreferenceKeys.language) private var languageRaw: String = AppLanguagePreference.indonesian.rawValue
     @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
     @Query(sort: \Wallet.createdAt) private var wallets: [Wallet]
     @Query(sort: \Category.name) private var categories: [Category]
@@ -14,6 +15,14 @@ struct TransactionListView: View {
     @State private var editingTransaction: Transaction?
     @State private var duplicatingTransaction: Transaction?
 
+    private func t(_ id: String, _ en: String) -> String {
+        L10n.t(id, en, languageRaw: languageRaw)
+    }
+
+    private var activeLocale: Locale {
+        (AppLanguagePreference(rawValue: languageRaw) ?? .indonesian).locale
+    }
+
     private var dayGroups: [TransactionDayGroup] {
         viewModel.groupedByDay(from: transactions)
     }
@@ -23,19 +32,25 @@ struct TransactionListView: View {
             Group {
                 if transactions.isEmpty {
                     EmptyStateView(
-                        title: "Belum Ada Transaksi",
-                        message: "Catat pemasukan, pengeluaran, atau transfer pertama Anda secara manual atau lewat scan struk.",
+                        title: t("Belum Ada Transaksi", "No Transactions Yet"),
+                        message: t(
+                            "Catat pemasukan, pengeluaran, atau transfer pertama Anda secara manual atau lewat scan struk.",
+                            "Record your first income, expense, or transfer manually or by scanning a receipt."
+                        ),
                         systemImage: "list.bullet.rectangle",
-                        actionTitle: "Tambah Transaksi"
+                        actionTitle: t("Tambah Transaksi", "Add Transaction")
                     ) {
                         navigation.openManualEntry()
                     }
                 } else if dayGroups.isEmpty {
                     EmptyStateView(
-                        title: "Tidak Ada Hasil",
-                        message: "Tidak ditemukan transaksi yang cocok dengan pencarian atau filter aktif.",
+                        title: t("Tidak Ada Hasil", "No Results"),
+                        message: t(
+                            "Tidak ditemukan transaksi yang cocok dengan pencarian atau filter aktif.",
+                            "No transactions match your active search or filters."
+                        ),
                         systemImage: "magnifyingglass",
-                        actionTitle: "Reset Filter"
+                        actionTitle: t("Reset Filter", "Reset Filters")
                     ) {
                         viewModel.searchText = ""
                         viewModel.resetFilters()
@@ -52,7 +67,7 @@ struct TransactionListView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button("Hapus", role: .destructive) {
+                                        Button(t("Hapus", "Delete"), role: .destructive) {
                                             deleteTransaction(tx)
                                         }
                                     }
@@ -61,14 +76,14 @@ struct TransactionListView: View {
                                             duplicatingTransaction = tx
                                             HapticManager.impact(.light)
                                         } label: {
-                                            Label("Duplikasi", systemImage: "doc.on.doc")
+                                            Label(t("Duplikasi", "Duplicate"), systemImage: "doc.on.doc")
                                         }
                                         .tint(KepingTheme.accent)
                                     }
                                 }
                             } header: {
                                 HStack {
-                                    Text(group.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year().locale(Locale(identifier: "id_ID"))))
+                                    Text(group.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year().locale(activeLocale)))
                                     Spacer()
                                     if group.netAmount != 0 {
                                         Text(CurrencyFormatter.format(group.netAmount, showSign: true))
@@ -84,15 +99,15 @@ struct TransactionListView: View {
                     .contentMargins(.bottom, 88, for: .scrollContent)
                 }
             }
-            .navigationTitle("Transaksi")
-            .searchable(text: $viewModel.searchText, prompt: "Cari catatan, kategori, dompet, nominal")
+            .navigationTitle(t("Transaksi", "Transactions"))
+            .searchable(text: $viewModel.searchText, prompt: t("Cari catatan, kategori, dompet, nominal", "Search notes, category, wallet, amount"))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showingFilterSheet = true
                     } label: {
                         Label(
-                            "Filter",
+                            t("Filter", "Filter"),
                             systemImage: viewModel.hasActiveFilters
                                 ? "line.3.horizontal.decrease.circle.fill"
                                 : "line.3.horizontal.decrease.circle"

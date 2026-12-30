@@ -13,6 +13,15 @@ struct WalletRowView: View {
         }
     }
 
+    private var profitLossColor: Color {
+        if wallet.profitLossAmount > 0 {
+            return KepingTheme.income
+        } else if wallet.profitLossAmount < 0 {
+            return KepingTheme.expense
+        }
+        return .secondary
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
@@ -37,6 +46,10 @@ struct WalletRowView: View {
                         Text("Jatuh tempo tgl \(dueDay)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    } else if wallet.isInvestment {
+                        Text("Modal \(CurrencyFormatter.compact(wallet.initialBalance))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     } else {
                         Text(wallet.type.rawValue)
                             .font(.caption)
@@ -55,6 +68,16 @@ struct WalletRowView: View {
                             Text("dari \(CurrencyFormatter.compact(limit))")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
+                        }
+                    } else if wallet.isInvestment {
+                        Text(CurrencyFormatter.format(wallet.currentBalance))
+                            .font(.body.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.primary)
+                        if wallet.initialBalance > 0 {
+                            let sign = wallet.profitLossPercentage > 0 ? "+" : ""
+                            Text("\(sign)\(String(format: "%.1f%%", wallet.profitLossPercentage)) (\(CurrencyFormatter.format(wallet.profitLossAmount, showSign: true)))")
+                                .font(.caption2.weight(.medium).monospacedDigit())
+                                .foregroundStyle(profitLossColor)
                         }
                     } else {
                         Text(CurrencyFormatter.format(wallet.currentBalance))

@@ -11,7 +11,8 @@ final class KepingCoreTests: XCTestCase {
             Category.self,
             Transaction.self,
             RecurringTransaction.self,
-            SplitReceivable.self
+            SplitReceivable.self,
+            WalletValueSnapshot.self
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [config])
@@ -295,5 +296,37 @@ final class KepingCoreTests: XCTestCase {
         XCTAssertTrue(pageText.contains("2. Rekap per Kategori"))
         XCTAssertTrue(pageText.contains("3. Rincian Transaksi Lengkap"))
         XCTAssertTrue(pageText.contains("Makan Siang Tim"))
+    }
+
+    func testInvestmentWalletProfitLossPercentageAndSnapshots() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+
+        let bibit = Wallet(name: "Bibit RDPU", type: .investment, initialBalance: 10_000_000)
+        context.insert(bibit)
+
+        // Gain +15% (+1.500.000) via Edit Saldo adjustment
+        let gainAdj = Transaction(amount: 1_500_000, type: .income, note: "Update nilai investasi", isAdjustment: true, wallet: bibit)
+        let snap1 = WalletValueSnapshot(value: 11_500_000, note: "Update nilai investasi", wallet: bibit)
+        context.insert(gainAdj)
+        context.insert(snap1)
+        try context.save()
+
+        XCTAssertEqual(bibit.currentBalance, 11_500_000)
+        XCTAssertEqual(bibit.profitLossAmount, 1_500_000)
+        XCTAssertEqual(bibit.profitLossPercentage, 15.0, accuracy: 0.01)
+        XCTAssertEqual(bibit.valueSnapshots.count, 1)
+
+        // Drop to 9.500.000 (-5% / -500.000 from initial 10.000.000)
+        let lossAdj = Transaction(amount: 2_000_000, type: .expense, note: "Koreksi pasar", isAdjustment: true, wallet: bibit)
+        let snap2 = WalletValueSnapshot(value: 9_500_000, note: "Koreksi pasar", wallet: bibit)
+        context.insert(lossAdj)
+        context.insert(snap2)
+        try context.save()
+
+        XCTAssertEqual(bibit.currentBalance, 9_500_000)
+        XCTAssertEqual(bibit.profitLossAmount, -500_000)
+        XCTAssertEqual(bibit.profitLossPercentage, -5.0, accuracy: 0.01)
+        XCTAssertEqual(bibit.valueSnapshots.count, 2)
     }
 }

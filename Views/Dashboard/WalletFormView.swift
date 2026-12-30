@@ -23,6 +23,7 @@ struct WalletFormView: View {
         "creditcard",
         "iphone.radiowaves.left.and.right",
         "tray.full",
+        "chart.line.uptrend.xyaxis",
         "wallet.pass",
         "briefcase",
         "house"
@@ -32,11 +33,19 @@ struct WalletFormView: View {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var initialBalancePlaceholder: String {
+        switch type {
+        case .creditCard: return "Tagihan Awal (opsional)"
+        case .investment: return "Modal / Saldo Awal"
+        default: return "Saldo Awal"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section("Informasi Dompet") {
-                    TextField("Nama dompet (mis. BCA, GoPay, Tunai)", text: $name)
+                    TextField("Nama dompet (mis. BCA, Bibit, Saham, GoPay)", text: $name)
 
                     Picker("Tipe Dompet", selection: $type) {
                         ForEach(WalletType.allCases) { item in
@@ -50,7 +59,7 @@ struct WalletFormView: View {
                     }
 
                     CurrencyTextField(
-                        title: type == .creditCard ? "Tagihan Awal (opsional)" : "Saldo Awal",
+                        title: initialBalancePlaceholder,
                         amount: $initialBalance
                     )
 
