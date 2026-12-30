@@ -38,11 +38,11 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 
 ### 3. Smart Scan Struk & Screenshot (Offline OCR)
 - Ambil foto dari **Kamera** atau pilih dari **Galeri (`PhotosPicker`)**.
-- Menggunakan **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate` dan bahasa `id-ID` + `en-US` sepenuhnya di perangkat tanpa internet.
-- **Auto-Deteksi Lengkap:** `ReceiptParserService` mengekstrak nominal total (membedakan desimal akhir seperti `100.000,00`, `100,000.00`, dan `100.000,-` dari pemisah ribuan `100.000` / `100,000`), tanggal & jam Indonesia, nama merchant, tipe transaksi, hingga **auto-pilih dompet** (`BCA`, `Mandiri`, `BRI`, `BNI`, `GoPay`, `OVO`, `DANA`, `ShopeePay`, `QRIS`) dan **auto-pilih kategori** (`Indomaret`, `Alfamart`, `Grab`, `Gojek`, `PLN`, dan lainnya).
+- Menggunakan **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate`, rekonstruksi baris 2-kolom berbasis koordinat (`boundingBox`), serta dukungan orientasi EXIF kamera sepenuhnya di perangkat tanpa internet.
+- **Auto-Deteksi Lengkap:** `ReceiptParserService` mengekstrak nominal total (membedakan desimal akhir seperti `100.000,00`, `100,000.00`, dan `100.000,-` dari pemisah ribuan `100.000` / `100,000`), biaya transfer (`Biaya Transfer`, `Biaya Admin`, `BI-FAST`), tanggal & jam Indonesia, nama merchant/pengirim, tipe transaksi, hingga **auto-pilih dompet** (`BCA`, `Mandiri`, `BRI`, `BNI`, `GoPay`, `OVO`, `DANA`, `ShopeePay`, `QRIS`) dan **auto-pilih kategori** (`Indomaret`, `Alfamart`, `Grab`, `Gojek`, `PLN`, dan lainnya).
 
 ### 4. Split Bill & Talangan (Piutang)
-- Scan struk makan bareng langsung ke mode **Split Bill** (daftar item, pajak PB1/PPN, dan *service charge* otomatis dibaca dari struk) atau buat secara manual dari menu `+`.
+- Scan struk makan bareng langsung dari tombol **Kamera / Pilih Struk** di dalam layar **Split Bill & Talangan** (daftar item, pajak PB1/PPN, dan *service charge* otomatis dibaca dari struk) atau input secara manual.
 - Bagi tiap item ke peserta yang sesuai dengan perhitungan pajak dan *service charge* proporsional.
 - Porsi Anda masuk sebagai **Pengeluaran**, sedangkan porsi teman dicatat sebagai **Talangan / Piutang** yang tampil di Dashboard.
 - Saat teman melunasi, ketuk **Lunas** dan pilih dompet penerima: saldo bertambah otomatis tanpa mengubah statistik pemasukan atau pengeluaran bulanan.
@@ -50,7 +50,7 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 ### 5. Otomasi Shortcut (`AppIntents`), Deep Link & WidgetKit
 - **`LogScreenshotIntent`:** Mendukung otomasi **Action Button** atau **Back Tap** (`Take Screenshot` -> `Catat Screenshot Transaksi`) yang langsung membaca screenshot secara offline dan membuka layar Review & Simpan.
 - **Deep Link:** `financetracker://scan-screenshot` dan `financetracker://add-transaction`.
-- **WidgetKit:** Widget Home Screen (dengan logo Keping), Lock Screen, dan **Control Center Widget** (iOS 18+) untuk akses 1 ketukan.
+- **WidgetKit:** Widget Home Screen (ukuran **Small** & **Medium**, adaptif untuk mode **Full Color** maupun **Tinted/Clear iOS 18+**), Lock Screen, dan **Control Center Widget** (iOS 18+) untuk akses 1 ketukan.
 - Panduan lengkap setup Shortcut tersedia langsung di tab **Pengaturan**.
 
 ### 6. Kategori Kustom, Anggaran Bulanan & Analitik
@@ -58,19 +58,20 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 - **Anggaran Bulanan:** Progress bar warna semantik (Hijau `<75%`, Kuning `75-99%`, Merah `>=100%`), sisa dana, dan estimasi *daily safe spend*.
 - **Analitik (Swift Charts):** Filter periode *Mingguan, Bulanan, Tahunan, Kustom* dengan Donut Chart komposisi kategori, Bar Chart tren arus kas, serta ringkasan Pemasukan, Pengeluaran, Net Cashflow, dan Savings Rate.
 
-### 7. Export Laporan Keuangan PDF & Backup JSON
+### 7. Export Laporan Keuangan PDF, Backup JSON, Tema & Bahasa
 - **Export Laporan PDF (A4):** Laporan rapi multi-halaman lengkap dengan **logo Keping**, pratinjau langsung (`PDFKit`), dan tombol bagikan (`ShareLink`), tersusun atas:
   1. **Ringkasan Eksekutif** (Pemasukan, Pengeluaran, Arus Kas Bersih, Savings Rate)
   2. **Rekap per Kategori** dengan proporsi persentase
   3. **Rincian Transaksi Lengkap** dengan tabel yang otomatis berlanjut antar halaman
-- **Backup & Restore JSON Lokal:** Export seluruh database SwiftData (dompet, kategori, transaksi, jadwal berulang, dan talangan) ke satu file `.json` melalui *Files* iOS dan pulihkan kapan saja.
+- **Backup & Restore JSON Lokal:** Export seluruh database SwiftData (dompet, kategori, transaksi, jadwal berulang, talangan, dan riwayat nilai investasi) ke satu file `.json` melalui *Files* iOS dan pulihkan kapan saja.
+- **Tema & Bahasa:** Pilihan tema **Sistem / Terang / Gelap** dan bahasa **Bahasa Indonesia / English** langsung di tab **Pengaturan**.
 
 ---
 
 ## Tech Stack & Arsitektur
 
 - **Minimum OS:** iOS 17.0+ (mendukung Control Center Widget di iOS 18.0+)
-- **UI & Navigasi:** SwiftUI (adaptif Light & Dark Mode, locale `id_ID`)
+- **UI & Navigasi:** SwiftUI (Tema Sistem/Terang/Gelap, Bahasa Indonesia & English)
 - **Database Lokal:** SwiftData
 - **Grafik:** Swift Charts
 - **OCR:** Apple Vision
@@ -84,7 +85,7 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 ## Unduh & Instalasi
 
 ### Opsi 1: Unduh `.ipa` dari GitHub Releases
-1. Unduh file `.ipa` terbaru dari halaman [Releases](https://github.com/jamalhawkinsjr/keping/releases).
+1. Unduh file `.ipa` terbaru dari halaman [Releases](https://github.com/jamalhawkinsjr/keping/releases/latest).
 2. Karena file `.ipa` dibangun tanpa sertifikat distribusi Apple berbayar (unsigned), pasang menggunakan salah satu alat sideloading berikut:
    - **AltStore** / **SideStore** / **Sideloadly** (dengan Apple ID pribadi)
    - **TrollStore** (pada perangkat yang mendukung)
@@ -106,3 +107,8 @@ Sudah dikonfigurasi di `Info.plist`:
 - `NSCameraUsageDescription` (foto struk belanja)
 - `NSPhotoLibraryUsageDescription` (pilih foto struk/screenshot dari galeri)
 - `NSUserNotificationsUsageDescription` (pengingat jatuh tempo kartu kredit)
+
+---
+
+## Kredit
+Dikembangkan oleh **jamalhawkins**.
