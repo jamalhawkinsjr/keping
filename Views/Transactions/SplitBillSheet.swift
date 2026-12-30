@@ -221,10 +221,18 @@ struct SplitBillSheet: View {
         Section {
             ForEach($items) { $item in
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(item.name)
                             .font(.body.weight(.medium))
                         Spacer()
+                        if let multiQty = Self.parseMultiQuantity(item.name) {
+                            Button("Pecah \(multiQty.count)x") {
+                                splitMultiQuantityItem(item, count: multiQty.count, unitName: multiQty.unitName)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(KepingTheme.accent)
+                            .buttonStyle(.plain)
+                        }
                         Text(CurrencyFormatter.format(item.amount))
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                     }
@@ -412,6 +420,39 @@ struct SplitBillSheet: View {
         items.append(SplitLineItem(name: trimmed, amount: newItemAmount, assignedParticipantIDs: allIDs))
         newItemName = ""
         newItemAmount = 0
+        HapticManager.impact(.light)
+    }
+
+    private static func parseMultiQuantity(_ name: String) -> (count: Int, unitName: String)? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let regex = try? NSRegularExpression(pattern: #"^(\d{1,2})\s*[xX]\s+(.+)$"#),
+              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+              let qtyRange = Range(match.range(at: 1), in: trimmed),
+              let titleRange = Range(match.range(at: 2), in: trimmed),
+              let count = Int(trimmed[qtyRange]),
+              count >= 2 && count <= 20 else {
+            return nil
+        }
+        let unitName = String(trimmed[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !unitName.isEmpty else { return nil }
+        return (count, unitName)
+    }
+
+    private func splitMultiQuantityItem(_ item: SplitLineItem, count: Int, unitName: String) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }), count >= 2 else { return }
+        let total = item.amount.rounded()
+        let baseUnit = floor(total / Double(count))
+        let remainder = total - (baseUnit * Double(count))
+
+        let expanded: [SplitLineItem] = (0..<count).map { idx in
+            let amount = idx == 0 ? baseUnit + remainder : baseUnit
+            return SplitLineItem(
+                name: "\(unitName) (\(idx + 1)/\(count))",
+                amount: amount,
+                assignedParticipantIDs: item.assignedParticipantIDs
+            )
+        }
+        items.replaceSubrange(index...index, with: expanded)
         HapticManager.impact(.light)
     }
 

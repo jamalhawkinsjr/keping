@@ -6,6 +6,7 @@ import Vision
 struct OCRTextBlock: Equatable, Sendable {
     var text: String
     var boundingBox: CGRect
+    var baselineAngle: Double? = nil
 }
 
 struct ParsedReceiptLineItem: Identifiable, Equatable, Sendable {
@@ -52,16 +53,17 @@ final class ReceiptParserService: Sendable {
         }
 
         let orientation = Self.cgImageOrientation(from: image.imageOrientation)
-        let blocks = try await recognizeTextBlocks(from: cgImage, orientation: orientation)
+        let aspectRatio = Self.orientedAspectRatio(for: cgImage, orientation: orientation)
+        let blocks = try await recognizeTextBlocks(from: cgImage, orientation: orientation, aspectRatio: aspectRatio)
         guard !blocks.isEmpty else {
             throw ReceiptParserError.noTextDetected
         }
 
-        return parseBlocks(blocks)
+        return parseBlocks(blocks, imageAspectRatio: aspectRatio)
     }
 
-    func parseBlocks(_ blocks: [OCRTextBlock]) -> ParsedReceiptData {
-        let reconstructedLines = reconstructVisualRows(from: blocks)
+    func parseBlocks(_ blocks: [OCRTextBlock], imageAspectRatio: Double = 1.0) -> ParsedReceiptData {
+        let reconstructedLines = reconstructVisualRows(from: blocks, imageAspectRatio: imageAspectRatio)
         return parseLines(reconstructedLines)
     }
 
@@ -74,7 +76,15 @@ final class ReceiptParserService: Sendable {
         let walletHint = detectWalletHint(from: rawText)
         let categoryHint = detectCategoryHint(from: rawText, merchant: merchant, type: type)
         let taxAmount = extractCharge(from: lines, keywords: ["pb1", "pb 1", "ppn", "pajak", "tax", "vat"])
-        let serviceAmount = extractCharge(from: lines, keywords: ["service charge", "service", "layanan", "biaya layanan", "svc"])
+        let serviceAmount = extractCharge(
+            from: lines,
+            keywords: [
+                "service charge", "service", "layanan", "biaya layanan",
+                "biaya jasa", "biaya penanganan", "platform fee",
+                "ongkos kirim", "ongkir", "delivery fee", "biaya pengiriman", "svc"
+            ],
+            sumAll: true
+        )
         let adminFee = extractCharge(from: lines, keywords: ["biaya transfer", "biaya admin", "biaya bi-fast", "biaya transaksi", "admin fee", "biaya"])
         let lineItems = extractLineItems(from: lines)
 
@@ -94,50 +104,93 @@ final class ReceiptParserService: Sendable {
         )
     }
 
-    func reconstructVisualRows(from blocks: [OCRTextBlock]) -> [String] {
+    func reconstructVisualRows(from blocks: [OCRTextBlock], imageAspectRatio: Double = 1.0) -> [String] {
         let cleaned = blocks
-            .map { OCRTextBlock(text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines), boundingBox: $0.boundingBox) }
+            .map {
+                OCRTextBlock(
+                    text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                    boundingBox: $0.boundingBox,
+                    baselineAngle: $0.baselineAngle
+                )
+            }
             .filter { !$0.text.isEmpty }
 
-        // Vision boundingBox uses normalized bottom-left origin (larger midY = higher on page)
-        let sortedTopToBottom = cleaned.sorted { lhs, rhs in
-            if abs(lhs.boundingBox.midY - rhs.boundingBox.midY) > 0.005 {
-                return lhs.boundingBox.midY > rhs.boundingBox.midY
-            }
-            return lhs.boundingBox.minX < rhs.boundingBox.minX
+        let validAngles = cleaned.compactMap(\.baselineAngle).sorted()
+        let skewAngle = validAngles.isEmpty ? 0.0 : validAngles[validAngles.count / 2]
+        let rotation = -skewAngle
+        let cosR = cos(rotation)
+        let sinR = sin(rotation)
+        let aspect = max(imageAspectRatio, 0.1)
+
+        struct ProjectedBlock {
+            let block: OCRTextBlock
+            let deskewedX: Double
+            let deskewedY: Double
+            let height: Double
         }
 
-        var rows: [[OCRTextBlock]] = []
-        for block in sortedTopToBottom {
-            let blockMidY = block.boundingBox.midY
-            let blockHeight = max(block.boundingBox.height, 0.012)
+        let projected: [ProjectedBlock] = cleaned.map { block in
+            let dx = (Double(block.boundingBox.midX) - 0.5) * aspect
+            let dy = Double(block.boundingBox.midY) - 0.5
+            let rx = (dx * cosR - dy * sinR) / aspect + 0.5
+            let ry = dx * sinR + dy * cosR + 0.5
+            return ProjectedBlock(
+                block: block,
+                deskewedX: rx,
+                deskewedY: ry,
+                height: max(Double(block.boundingBox.height), 0.012)
+            )
+        }
 
-            if let matchingRowIndex = rows.firstIndex(where: { row in
-                let avgMidY = row.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(row.count)
-                let avgHeight = row.reduce(0.0) { $0 + max($1.boundingBox.height, 0.012) } / Double(row.count)
-                let tolerance = max(max(blockHeight, avgHeight) * 0.72, 0.014)
-                return abs(blockMidY - avgMidY) <= tolerance
-            }) {
-                rows[matchingRowIndex].append(block)
+        // Vision boundingBox uses normalized bottom-left origin (larger Y = higher on page)
+        let sortedTopToBottom = projected.sorted { lhs, rhs in
+            if abs(lhs.deskewedY - rhs.deskewedY) > 0.004 {
+                return lhs.deskewedY > rhs.deskewedY
+            }
+            return lhs.deskewedX < rhs.deskewedX
+        }
+
+        var rows: [[ProjectedBlock]] = []
+        for item in sortedTopToBottom {
+            var bestRowIndex: Int?
+            var bestDistance = Double.greatestFiniteMagnitude
+
+            for (index, row) in rows.enumerated() {
+                let avgY = row.reduce(0.0) { $0 + $1.deskewedY } / Double(row.count)
+                let avgHeight = row.reduce(0.0) { $0 + $1.height } / Double(row.count)
+                let tolerance = max(max(item.height, avgHeight) * 0.65, 0.010)
+                let distance = abs(item.deskewedY - avgY)
+                if distance <= tolerance && distance < bestDistance {
+                    bestDistance = distance
+                    bestRowIndex = index
+                }
+            }
+
+            if let bestRowIndex {
+                rows[bestRowIndex].append(item)
             } else {
-                rows.append([block])
+                rows.append([item])
             }
         }
 
         return rows
             .sorted { lhs, rhs in
-                let lhsY = lhs.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(lhs.count)
-                let rhsY = rhs.reduce(0.0) { $0 + $1.boundingBox.midY } / Double(rhs.count)
+                let lhsY = lhs.reduce(0.0) { $0 + $1.deskewedY } / Double(lhs.count)
+                let rhsY = rhs.reduce(0.0) { $0 + $1.deskewedY } / Double(rhs.count)
                 return lhsY > rhsY
             }
             .map { row in
-                row.sorted { $0.boundingBox.minX < $1.boundingBox.minX }
-                    .map(\.text)
+                row.sorted { $0.deskewedX < $1.deskewedX }
+                    .map(\.block.text)
                     .joined(separator: " ")
             }
     }
 
-    private func recognizeTextBlocks(from cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> [OCRTextBlock] {
+    private func recognizeTextBlocks(
+        from cgImage: CGImage,
+        orientation: CGImagePropertyOrientation,
+        aspectRatio: Double
+    ) async throws -> [OCRTextBlock] {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let request = VNRecognizeTextRequest { request, error in
@@ -151,7 +204,16 @@ final class ReceiptParserService: Sendable {
                               !text.isEmpty else {
                             return nil
                         }
-                        return OCRTextBlock(text: text, boundingBox: obs.boundingBox)
+                        let dx = Double(obs.topRight.x - obs.topLeft.x) * aspectRatio
+                        let dy = Double(obs.topRight.y - obs.topLeft.y)
+                        let angle: Double?
+                        if obs.boundingBox.width >= 0.06, dx > 0.01 {
+                            let computed = atan2(dy, dx)
+                            angle = abs(computed) <= (.pi / 7.2) ? computed : nil
+                        } else {
+                            angle = nil
+                        }
+                        return OCRTextBlock(text: text, boundingBox: obs.boundingBox, baselineAngle: angle)
                     }
                     continuation.resume(returning: blocks)
                 }
@@ -166,6 +228,18 @@ final class ReceiptParserService: Sendable {
                     continuation.resume(throwing: error)
                 }
             }
+        }
+    }
+
+    private static func orientedAspectRatio(for cgImage: CGImage, orientation: CGImagePropertyOrientation) -> Double {
+        let rawWidth = Double(cgImage.width)
+        let rawHeight = Double(cgImage.height)
+        guard rawWidth > 0, rawHeight > 0 else { return 1.0 }
+        switch orientation {
+        case .left, .right, .leftMirrored, .rightMirrored:
+            return rawHeight / rawWidth
+        default:
+            return rawWidth / rawHeight
         }
     }
 
@@ -246,62 +320,130 @@ final class ReceiptParserService: Sendable {
         return nil
     }
 
-    private func extractCharge(from lines: [String], keywords: [String]) -> Double? {
+    private func extractCharge(from lines: [String], keywords: [String], sumAll: Bool = false) -> Double? {
         let amountPattern = #"(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{3,9}(?:[.,]\d{1,2}|,-)?)"#
         let regex = try? NSRegularExpression(pattern: amountPattern, options: [.caseInsensitive])
+        let zeroRegex = try? NSRegularExpression(
+            pattern: #"(?:(?:rp|idr)\.?\s*)?0(?:[.,]0{1,2}|,-)?\s*$"#,
+            options: [.caseInsensitive]
+        )
+        let nextLineStopKeywords = [
+            "total", "subtotal", "sub total", "grand total", "bayar", "tunai", "cash",
+            "kembalian", "change", "pajak", "ppn", "pb1", "pb 1", "service", "diskon",
+            "discount", "pembayaran"
+        ]
+
+        var accumulated: Double = 0
+        var matchedAny = false
 
         for (index, line) in lines.enumerated() {
-            let lower = line.lowercased()
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
             guard keywords.contains(where: { lower.contains($0) }) else { continue }
-            if let value = firstValidAmount(in: line, regex: regex), value >= 100 && value <= 50_000_000 {
-                return value
+            if let value = firstValidAmount(in: trimmed, regex: regex), value >= 100 && value <= 50_000_000 {
+                if !sumAll { return value }
+                accumulated += value
+                matchedAny = true
+                continue
             }
-            if index + 1 < lines.count,
-               let nextValue = firstValidAmount(in: lines[index + 1], regex: regex),
-               nextValue >= 100 && nextValue <= 50_000_000 {
-                return nextValue
+            if zeroRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil {
+                if !sumAll { return nil }
+                continue
+            }
+            if index + 1 < lines.count {
+                let nextLine = lines[index + 1]
+                let nextLower = nextLine.lowercased()
+                if !nextLineStopKeywords.contains(where: { nextLower.contains($0) }),
+                   let nextValue = firstValidAmount(in: nextLine, regex: regex),
+                   nextValue >= 100 && nextValue <= 50_000_000 {
+                    if !sumAll { return nextValue }
+                    accumulated += nextValue
+                    matchedAny = true
+                }
             }
         }
-        return nil
+        return matchedAny ? accumulated : nil
     }
 
     private func extractLineItems(from lines: [String]) -> [ParsedReceiptLineItem] {
         let skipKeywords = [
-            "total", "subtotal", "sub total", "grand total", "bayar", "tunai", "cash",
+            "total", "subtotal", "sub total", "grand total", "bayar", "dibayar", "tunai", "cash",
             "kembalian", "change", "pb1", "pb 1", "ppn", "pajak", "tax", "vat", "service",
-            "layanan", "diskon", "discount", "potongan", "voucher", "qris", "debit", "kredit",
-            "berhasil", "admin", "biaya", "telp", "phone", "fax", "p:", "jl.", "jalan",
-            "tower", "blok", "table", "meja", "serve by", "kasir", "cashier", "customer",
+            "layanan", "diskon", "discount", "potongan", "voucher", "hemat", "promo", "disc ", "disc.",
+            "ongkos kirim", "ongkir", "delivery", "pengiriman", "kemasan", "packaging",
+            "qris", "debit", "kredit", "berhasil", "admin", "biaya", "telp", "phone", "fax",
+            "p:", "jl.", "jalan", "tower", "blok", "table", "meja", "serve by", "kasir",
+            "cashier", "customer", "pelayan", "pelanggan", "tamu", "jenis pesan", "printed",
             "pre-settlement", "settlement", "invoice", "receipt", "bill", "time", "tanggal",
             "rounding", "pembulatan", "dpp", "net"
         ]
-        let dateOrTimeRegex = try? NSRegularExpression(pattern: #"\b\d{1,2}[/\-]\d{1,2}[/\-]20\d{2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"#)
+        let dateOrTimeRegex = try? NSRegularExpression(pattern: #"\b\d{1,2}[/\-]\d{1,2}[/\-]20\d{2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}\.\d{2}\.\d{2}\b"#)
+        let negativePriceRegex = try? NSRegularExpression(
+            pattern: #"(?:-\s*(?:(?:rp|idr)\.?\s*)?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2}|,-)?|\(\s*(?:(?:rp|idr)\.?\s*)?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2}|,-)?\s*\))\s*$"#,
+            options: [.caseInsensitive]
+        )
         let itemRegex = try? NSRegularExpression(
-            pattern: #"^(.+?)\s+(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{4,9}(?:[.,]\d{1,2}|,-)?)$"#,
+            pattern: #"^(.+?)\s+((?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{3,9}(?:[.,]\d{1,2}|,-)?)$"#,
+            options: [.caseInsensitive]
+        )
+        // Matches 2-line minimarket/POS quantity & price lines like "2  18.500  37.000", "2 x 18.500 37.000", "3 PCS @ 12.000 Rp 36.000"
+        let qtyPriceLineRegex = try? NSRegularExpression(
+            pattern: #"^(\d{1,2})\s*(?:pcs|pc|x|×|@)?\s*(?:[x×@]\s*)?(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{3,9})\s+((?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{3,9}(?:[.,]\d{1,2}|,-)?)$"#,
             options: [.caseInsensitive]
         )
 
         var items: [ParsedReceiptLineItem] = []
-        for line in lines {
+        var consumedIndices: Set<Int> = []
+
+        for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = trimmed.lowercased()
             guard !skipKeywords.contains(where: { lower.contains($0) }) else { continue }
             if dateOrTimeRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil {
                 continue
             }
-            guard let match = itemRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-                  let nameRange = Range(match.range(at: 1), in: trimmed),
-                  let priceRange = Range(match.range(at: 2), in: trimmed) else {
+            if negativePriceRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil {
                 continue
             }
 
-            let rawPrice = String(trimmed[priceRange])
-            let hasSeparator = rawPrice.contains(".") || rawPrice.contains(",")
-            guard let price = CurrencyFormatter.parseIDR(rawPrice), price >= 1_000 && price <= 50_000_000 else {
+            // Check 2-line item format: previous line is the item name, current line is "qty unitPrice lineTotal"
+            if let qtyMatch = qtyPriceLineRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+               let qtyRange = Range(qtyMatch.range(at: 1), in: trimmed),
+               let totalRange = Range(qtyMatch.range(at: 4), in: trimmed),
+               index > 0, !consumedIndices.contains(index - 1) {
+                let prevTrimmed = lines[index - 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                let prevLower = prevTrimmed.lowercased()
+                let prevValid = prevTrimmed.count >= 2
+                    && prevTrimmed.rangeOfCharacter(from: .letters) != nil
+                    && !skipKeywords.contains(where: { prevLower.contains($0) })
+                    && dateOrTimeRegex?.firstMatch(in: prevTrimmed, range: NSRange(prevTrimmed.startIndex..., in: prevTrimmed)) == nil
+                if prevValid,
+                   let qty = Int(trimmed[qtyRange]), qty >= 1,
+                   let total = CurrencyFormatter.parseIDR(String(trimmed[totalRange])),
+                   total >= 100 && total <= 50_000_000 {
+                    let formattedName = qty > 1 ? "\(qty)x \(prevTrimmed)" : prevTrimmed
+                    items.append(ParsedReceiptLineItem(name: formattedName, amount: total))
+                    consumedIndices.insert(index - 1)
+                    consumedIndices.insert(index)
+                    continue
+                }
+            }
+
+            guard let match = itemRegex?.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+                  let nameRange = Range(match.range(at: 1), in: trimmed),
+                  let priceRange = Range(match.range(at: 3), in: trimmed) else {
                 continue
             }
-            // Reject phone/reference numbers without separator that do not look like IDR prices
-            if !hasSeparator && Int(price) % 50 != 0 {
+
+            let hasCurrencyPrefix = match.range(at: 2).location != NSNotFound
+            let rawPrice = String(trimmed[priceRange])
+            let hasSeparator = rawPrice.contains(".") || rawPrice.contains(",")
+            let minPrice: Double = (hasCurrencyPrefix || hasSeparator) ? 100 : 1_000
+            guard let price = CurrencyFormatter.parseIDR(rawPrice), price >= minPrice && price <= 50_000_000 else {
+                continue
+            }
+            // Reject phone/reference numbers without separator or currency prefix that do not look like IDR prices
+            if !hasSeparator && !hasCurrencyPrefix && Int(price) % 50 != 0 {
                 continue
             }
 
@@ -310,21 +452,48 @@ final class ReceiptParserService: Sendable {
             guard cleanedName.count >= 2, cleanedName.rangeOfCharacter(from: .letters) != nil else { continue }
 
             items.append(ParsedReceiptLineItem(name: cleanedName, amount: price))
+            consumedIndices.insert(index)
         }
         return items
     }
 
     private func normalizeItemName(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var working = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var detectedQty: Int?
+
+        // Handle inline trailing "2 x 25.000" or "3 @ 4.000"
+        if let inlineQtyPriceRegex = try? NSRegularExpression(
+            pattern: #"^(.+?)\s+(\d{1,2})\s*[x×@]\s*(?:(?:rp|idr)\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?$"#,
+            options: [.caseInsensitive]
+        ),
+           let match = inlineQtyPriceRegex.firstMatch(in: working, range: NSRange(working.startIndex..., in: working)),
+           let nameRange = Range(match.range(at: 1), in: working),
+           let qtyRange = Range(match.range(at: 2), in: working),
+           let qty = Int(working[qtyRange]), qty >= 1 {
+            working = String(working[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            detectedQty = qty
+        } else if let trailingUnitPriceRegex = try? NSRegularExpression(
+            pattern: #"^(.+?)\s+(?:@\s*)?(?:(?:rp|idr)\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?$"#,
+            options: [.caseInsensitive]
+        ),
+                  let match = trailingUnitPriceRegex.firstMatch(in: working, range: NSRange(working.startIndex..., in: working)),
+                  let nameRange = Range(match.range(at: 1), in: working) {
+            working = String(working[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
         if let regex = try? NSRegularExpression(pattern: #"^(\d{1,2})\s*[xX]?\s+(.+)$"#),
-           let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-           let qtyRange = Range(match.range(at: 1), in: trimmed),
-           let titleRange = Range(match.range(at: 2), in: trimmed) {
-            let qty = Int(trimmed[qtyRange]) ?? 1
-            let title = String(trimmed[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+           let match = regex.firstMatch(in: working, range: NSRange(working.startIndex..., in: working)),
+           let qtyRange = Range(match.range(at: 1), in: working),
+           let titleRange = Range(match.range(at: 2), in: working) {
+            let qty = Int(working[qtyRange]) ?? 1
+            let title = String(working[titleRange]).trimmingCharacters(in: .whitespacesAndNewlines)
             return qty > 1 ? "\(qty)x \(title)" : title
         }
-        return trimmed
+
+        if let qty = detectedQty, qty > 1 {
+            return "\(qty)x \(working)"
+        }
+        return working
     }
 
     private func extractAmount(from lines: [String]) -> Double? {
@@ -346,18 +515,54 @@ final class ReceiptParserService: Sendable {
         let amountPattern = #"(?:(?:rp|idr)\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}|,-)?|\d{4,12}(?:[.,]\d{1,2}|,-)?)"#
         let regex = try? NSRegularExpression(pattern: amountPattern, options: [.caseInsensitive])
 
-        for keyword in priorityKeywords {
+        let hasChangeLine = lines.contains { line in
+            let lower = line.lowercased()
+            return lower.contains("kembalian") || lower.contains("change")
+        }
+
+        let standaloneTotal: Double? = {
             for (index, line) in lines.enumerated() {
                 let lower = line.lowercased()
-                guard lower.contains(keyword) else { continue }
-                if lower.contains("subtotal") && keyword == "total" { continue }
-
+                guard lower.contains("total"),
+                      !lower.contains("subtotal"),
+                      !lower.contains("sub total"),
+                      !lower.contains("total bayar"),
+                      !lower.contains("total pembayaran"),
+                      !lower.contains("total item"),
+                      !lower.contains("total qty") else { continue }
                 if let value = firstValidAmount(in: line, regex: regex) {
                     return value
                 }
                 if index + 1 < lines.count,
                    let nextValue = firstValidAmount(in: lines[index + 1], regex: regex) {
                     return nextValue
+                }
+            }
+            return nil
+        }()
+
+        for keyword in priorityKeywords {
+            for (index, line) in lines.enumerated() {
+                let lower = line.lowercased()
+                guard lower.contains(keyword) else { continue }
+                if (lower.contains("subtotal") || lower.contains("sub total")) && keyword == "total" { continue }
+
+                let candidate: Double?
+                if let value = firstValidAmount(in: line, regex: regex) {
+                    candidate = value
+                } else if index + 1 < lines.count,
+                          let nextValue = firstValidAmount(in: lines[index + 1], regex: regex) {
+                    candidate = nextValue
+                } else {
+                    candidate = nil
+                }
+
+                if let candidate {
+                    if keyword == "total bayar", hasChangeLine,
+                       let standaloneTotal, standaloneTotal < candidate {
+                        return standaloneTotal
+                    }
+                    return candidate
                 }
             }
         }

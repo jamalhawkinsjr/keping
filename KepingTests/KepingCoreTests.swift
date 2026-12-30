@@ -142,6 +142,210 @@ final class KepingCoreTests: XCTestCase {
         XCTAssertEqual(parsed.lineItems.map(\.amount), [55_000, 45_000, 40_000, 70_000, 45_000])
     }
 
+    func testTiltedReceiptWithZeroTaxAndSmallPriceItems() {
+        // Simulates a portrait photo (9:16) tilted downward to the right (~5 degrees)
+        let aspect = 9.0 / 16.0
+        let angle = -5.0 * .pi / 180.0
+        let rowSlopePerUnitX = aspect * tan(angle)
+
+        func tiltedBlock(_ text: String, x: Double, baseY: Double, width: Double, height: Double = 0.015) -> OCRTextBlock {
+            let midX = x + width / 2.0
+            let shiftedMidY = baseY + (midX - 0.5) * rowSlopePerUnitX
+            return OCRTextBlock(
+                text: text,
+                boundingBox: CGRect(x: x, y: shiftedMidY - height / 2.0, width: width, height: height),
+                baselineAngle: width >= 0.06 ? angle : nil
+            )
+        }
+
+        let blocks: [OCRTextBlock] = [
+            tiltedBlock("Viera Oleh-Oleh", x: 0.35, baseY: 0.72, width: 0.25),
+            tiltedBlock("Tanggal", x: 0.24, baseY: 0.62, width: 0.12),
+            tiltedBlock(": 23/12/2026 17.10.43", x: 0.42, baseY: 0.62, width: 0.28),
+            tiltedBlock("1x M - BUDE PANDAU PASTEL FR 35", x: 0.23, baseY: 0.55, width: 0.36),
+            tiltedBlock("Rp 39.000", x: 0.62, baseY: 0.55, width: 0.12),
+            tiltedBlock("1x V - KETAN TALAM DURIAN", x: 0.23, baseY: 0.525, width: 0.30),
+            tiltedBlock("Rp 45.000", x: 0.62, baseY: 0.525, width: 0.12),
+            tiltedBlock("1x V - BROWNIES PANGGANG LUMER", x: 0.23, baseY: 0.50, width: 0.34),
+            tiltedBlock("Rp 59.000", x: 0.62, baseY: 0.50, width: 0.12),
+            tiltedBlock("5x V - BRONDONG SATUAN", x: 0.23, baseY: 0.475, width: 0.28),
+            tiltedBlock("Rp 75.000", x: 0.62, baseY: 0.475, width: 0.12),
+            tiltedBlock("1x C - KOTAK BRONDONG", x: 0.23, baseY: 0.45, width: 0.26),
+            tiltedBlock("Rp 0", x: 0.67, baseY: 0.45, width: 0.07),
+            tiltedBlock("1x C - PAPERBAG JADUL", x: 0.23, baseY: 0.425, width: 0.26),
+            tiltedBlock("Rp 20.000", x: 0.62, baseY: 0.425, width: 0.12),
+            tiltedBlock("1x C - PLASTIK VIERA UKURAN XL", x: 0.23, baseY: 0.40, width: 0.34),
+            tiltedBlock("Rp 500", x: 0.64, baseY: 0.40, width: 0.10),
+            tiltedBlock("Subtotal", x: 0.23, baseY: 0.35, width: 0.12),
+            tiltedBlock("Rp 238.500", x: 0.60, baseY: 0.35, width: 0.14),
+            tiltedBlock("Pajak", x: 0.23, baseY: 0.325, width: 0.10),
+            tiltedBlock("Rp 0", x: 0.67, baseY: 0.325, width: 0.07),
+            tiltedBlock("TOTAL", x: 0.23, baseY: 0.30, width: 0.10),
+            tiltedBlock("Rp 238.500", x: 0.60, baseY: 0.30, width: 0.14),
+            tiltedBlock("CASH", x: 0.25, baseY: 0.25, width: 0.08),
+            tiltedBlock("Rp 240.000", x: 0.60, baseY: 0.25, width: 0.14),
+            tiltedBlock("Total Bayar", x: 0.23, baseY: 0.225, width: 0.16),
+            tiltedBlock("Rp 240.000", x: 0.60, baseY: 0.225, width: 0.14),
+            tiltedBlock("Kembalian", x: 0.23, baseY: 0.20, width: 0.14),
+            tiltedBlock("Rp 1.500", x: 0.63, baseY: 0.20, width: 0.11)
+        ]
+
+        let parsed = ReceiptParserService.shared.parseBlocks(blocks, imageAspectRatio: aspect)
+        XCTAssertEqual(parsed.amount, 238_500)
+        XCTAssertNil(parsed.taxAmount)
+        XCTAssertNil(parsed.serviceChargeAmount)
+        XCTAssertEqual(parsed.lineItems.count, 6)
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [39_000, 45_000, 59_000, 75_000, 20_000, 500])
+        XCTAssertEqual(parsed.lineItems.reduce(0.0) { $0 + $1.amount }, 238_500)
+    }
+
+    func testComplexThreeColumnRestaurantReceiptWithServiceAndPB1() {
+        let lines = [
+            "UNION BRASSERIE & BAKERY",
+            "Plaza Senayan Lt. 1",
+            "Table: 14  18/12/2026 19:45",
+            "2  Truffle Fries       95.000   190.000",
+            "1  Red Velvet Cake     85.000    85.000",
+            "1  Crispy Duck        185.000   185.000",
+            "2  Iced Lychee Tea     45.000    90.000",
+            "Subtotal                        550.000",
+            "Service Charge 7%                38.500",
+            "PB1 10%                          58.850",
+            "Rounding                            150",
+            "GRAND TOTAL                     647.500"
+        ]
+
+        let parsed = ReceiptParserService.shared.parseLines(lines)
+        XCTAssertEqual(parsed.merchant, "UNION BRASSERIE & BAKERY")
+        XCTAssertEqual(parsed.amount, 647_500)
+        XCTAssertEqual(parsed.serviceChargeAmount, 38_500)
+        XCTAssertEqual(parsed.taxAmount, 58_850)
+        XCTAssertEqual(parsed.lineItems.count, 4)
+        XCTAssertEqual(parsed.lineItems.map(\.name), [
+            "2x Truffle Fries",
+            "Red Velvet Cake",
+            "Crispy Duck",
+            "2x Iced Lychee Tea"
+        ])
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [190_000, 85_000, 185_000, 90_000])
+
+        let me = SplitParticipant(name: "Saya", isSelf: true)
+        let budi = SplitParticipant(name: "Budi", isSelf: false)
+        let splitItems = [
+            SplitLineItem(name: "2x Truffle Fries", amount: 190_000, assignedParticipantIDs: [me.id, budi.id]),
+            SplitLineItem(name: "Red Velvet Cake", amount: 85_000, assignedParticipantIDs: [me.id]),
+            SplitLineItem(name: "Crispy Duck", amount: 185_000, assignedParticipantIDs: [budi.id]),
+            SplitLineItem(name: "2x Iced Lychee Tea", amount: 90_000, assignedParticipantIDs: [me.id, budi.id])
+        ]
+        let shares = SplitBillService.calculateShares(
+            items: splitItems,
+            participants: [me, budi],
+            tax: parsed.taxAmount ?? 0,
+            serviceCharge: parsed.serviceChargeAmount ?? 0
+        )
+        let totalSplit = shares.reduce(0.0) { $0 + $1.total }
+        XCTAssertEqual(totalSplit, 647_350, accuracy: 2.0)
+    }
+
+    func testTwoLineMinimarketReceiptWithDiscountAndPPN() {
+        let lines = [
+            "INDOMARET TEBET BARAT",
+            "29/12/2026 11:15:02",
+            "INDOMILK UHT COKLAT 1L",
+            "2   18.500    37.000",
+            "ROTI TAWAR SARI ROTI",
+            "1   16.000    16.000",
+            "AQUA BOTOL 600ML",
+            "3 x 4.000     12.000",
+            "Hemat        (5.000)",
+            "DPP           54.054",
+            "PPN 11%        5.946",
+            "TOTAL         60.000",
+            "TUNAI        100.000",
+            "KEMBALIAN     40.000"
+        ]
+
+        let parsed = ReceiptParserService.shared.parseLines(lines)
+        XCTAssertEqual(parsed.amount, 60_000)
+        XCTAssertEqual(parsed.taxAmount, 5_946)
+        XCTAssertEqual(parsed.suggestedCategoryHint, "Belanja Harian")
+        XCTAssertEqual(parsed.lineItems.count, 3)
+        XCTAssertEqual(parsed.lineItems.map(\.name), [
+            "2x INDOMILK UHT COKLAT 1L",
+            "ROTI TAWAR SARI ROTI",
+            "3x AQUA BOTOL 600ML"
+        ])
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [37_000, 16_000, 12_000])
+    }
+
+    func testFoodDeliveryScreenshotWithDeliveryAndPlatformFees() {
+        let lines = [
+            "GoFood",
+            "Ayam Geprek Bensu - Tebet",
+            "29 Des 2026 12:35 WIB",
+            "2x Paket Geprek Leleh Rp 64.000",
+            "1x Es Teh Manis Rp 8.000",
+            "Subtotal Rp 72.000",
+            "Ongkos Kirim Rp 12.000",
+            "Biaya Jasa Aplikasi Rp 4.000",
+            "Diskon Makanan -Rp 15.000",
+            "Total Pembayaran Rp 73.000",
+            "Dibayar dengan GoPay"
+        ]
+
+        let parsed = ReceiptParserService.shared.parseLines(lines)
+        XCTAssertEqual(parsed.amount, 73_000)
+        XCTAssertEqual(parsed.serviceChargeAmount, 16_000)
+        XCTAssertEqual(parsed.suggestedWalletHint, "GoPay")
+        XCTAssertEqual(parsed.suggestedCategoryHint, "Makan & Minum")
+        XCTAssertEqual(parsed.lineItems.count, 2)
+        XCTAssertEqual(parsed.lineItems.map(\.name), ["2x Paket Geprek Leleh", "Es Teh Manis"])
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [64_000, 8_000])
+    }
+
+    func testHeavilyTiltedReceiptWithSeparateCurrencyBlocksAndHyphenatedNames() {
+        // 8-degree downward tilt to the right with separate "Rp" and numeric blocks
+        let aspect = 9.0 / 16.0
+        let angle = -8.0 * .pi / 180.0
+        let slope = aspect * tan(angle)
+
+        func tilted(_ text: String, x: Double, baseY: Double, width: Double, height: Double = 0.014) -> OCRTextBlock {
+            let midX = x + width / 2.0
+            let shiftedMidY = baseY + (midX - 0.5) * slope
+            return OCRTextBlock(
+                text: text,
+                boundingBox: CGRect(x: x, y: shiftedMidY - height / 2.0, width: width, height: height),
+                baselineAngle: width >= 0.06 ? angle : nil
+            )
+        }
+
+        let blocks: [OCRTextBlock] = [
+            tilted("WARUNG SATE KHAS", x: 0.30, baseY: 0.74, width: 0.32),
+            tilted("1x Sate Ayam - 5 Tusuk", x: 0.16, baseY: 0.58, width: 0.34),
+            tilted("Rp", x: 0.64, baseY: 0.58, width: 0.04),
+            tilted("45.000", x: 0.69, baseY: 0.58, width: 0.10),
+            tilted("2x Es Jeruk Manis", x: 0.16, baseY: 0.55, width: 0.28),
+            tilted("Rp", x: 0.64, baseY: 0.55, width: 0.04),
+            tilted("24.000", x: 0.69, baseY: 0.55, width: 0.10),
+            tilted("1x Kerupuk Putih", x: 0.16, baseY: 0.52, width: 0.26),
+            tilted("Rp", x: 0.64, baseY: 0.52, width: 0.04),
+            tilted("500", x: 0.72, baseY: 0.52, width: 0.07),
+            tilted("TOTAL", x: 0.16, baseY: 0.46, width: 0.12),
+            tilted("Rp", x: 0.64, baseY: 0.46, width: 0.04),
+            tilted("69.500", x: 0.69, baseY: 0.46, width: 0.10)
+        ]
+
+        let parsed = ReceiptParserService.shared.parseBlocks(blocks, imageAspectRatio: aspect)
+        XCTAssertEqual(parsed.amount, 69_500)
+        XCTAssertEqual(parsed.lineItems.count, 3)
+        XCTAssertEqual(parsed.lineItems.map(\.name), [
+            "Sate Ayam - 5 Tusuk",
+            "2x Es Jeruk Manis",
+            "Kerupuk Putih"
+        ])
+        XCTAssertEqual(parsed.lineItems.map(\.amount), [45_000, 24_000, 500])
+    }
+
     func testSplitBillAndSettlementPreservesAnalytics() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
