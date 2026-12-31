@@ -27,6 +27,9 @@ struct SplitBillSheet: View {
 
     @State private var taxAmount: Double = 0
     @State private var serviceChargeAmount: Double = 0
+    @State private var discountAmount: Double = 0
+    @State private var scannedReceiptTotal: Double?
+    @State private var editingItem: SplitLineItem?
 
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showingCamera = false
@@ -42,7 +45,8 @@ struct SplitBillSheet: View {
             items: items,
             participants: participants,
             tax: taxAmount,
-            serviceCharge: serviceChargeAmount
+            serviceCharge: serviceChargeAmount,
+            discount: discountAmount
         )
     }
 
@@ -93,6 +97,14 @@ struct SplitBillSheet: View {
                     }
                 }
                 .ignoresSafeArea()
+            }
+            .sheet(item: $editingItem) { target in
+                EditSplitItemSheet(item: target) { updatedName, updatedAmount in
+                    if let idx = items.firstIndex(where: { $0.id == target.id }) {
+                        items[idx].name = updatedName
+                        items[idx].amount = updatedAmount
+                    }
+                }
             }
         }
     }
@@ -222,8 +234,20 @@ struct SplitBillSheet: View {
             ForEach($items) { $item in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(item.name)
-                            .font(.body.weight(.medium))
+                        Button {
+                            editingItem = item
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(item.name)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .multilineTextAlignment(.leading)
+                                Image(systemName: "pencil")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
                         Spacer()
                         if let multiQty = Self.parseMultiQuantity(item.name) {
                             Button("Pecah \(multiQty.count)x") {
@@ -233,8 +257,14 @@ struct SplitBillSheet: View {
                             .foregroundStyle(KepingTheme.accent)
                             .buttonStyle(.plain)
                         }
-                        Text(CurrencyFormatter.format(item.amount))
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                        Button {
+                            editingItem = item
+                        } label: {
+                            Text(CurrencyFormatter.format(item.amount))
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.primary)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -283,14 +313,15 @@ struct SplitBillSheet: View {
         } header: {
             Text("Daftar Item")
         } footer: {
-            Text("Ketuk nama peserta pada tiap item untuk membagi porsi. Item tanpa pilihan akan dibagi rata.")
+            Text("Ketuk nama/harga item untuk mengubah, atau ketuk nama peserta untuk membagi porsi. Item tanpa pilihan akan dibagi rata.")
         }
     }
 
     private var chargesSection: some View {
-        Section("Pajak & Service Charge (Proporsional)") {
+        Section("Pajak, Layanan & Diskon (Proporsional)") {
             CurrencyTextField(title: "Pajak (PB1 / PPN)", amount: $taxAmount)
-            CurrencyTextField(title: "Service Charge", amount: $serviceChargeAmount)
+            CurrencyTextField(title: "Service / Ongkir", amount: $serviceChargeAmount)
+            CurrencyTextField(title: "Diskon / Promo", amount: $discountAmount)
         }
     }
 
@@ -316,6 +347,24 @@ struct SplitBillSheet: View {
                 Text(CurrencyFormatter.format(grandTotal))
                     .font(.body.weight(.bold).monospacedDigit())
             }
+
+            if let receiptTotal = scannedReceiptTotal, receiptTotal > 0 {
+                let diff = grandTotal - receiptTotal
+                let isMatched = abs(diff) <= 50
+                HStack(spacing: 8) {
+                    Image(systemName: isMatched ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(isMatched ? KepingTheme.income : .orange)
+                    if isMatched {
+                        Text("Cocok dengan total struk (\(CurrencyFormatter.format(receiptTotal)))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Selisih \(CurrencyFormatter.format(abs(diff))) dari total struk (\(CurrencyFormatter.format(receiptTotal)))")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
         }
     }
 
@@ -339,6 +388,8 @@ struct SplitBillSheet: View {
         date = parsed.date ?? .now
         taxAmount = parsed.taxAmount ?? 0
         serviceChargeAmount = parsed.serviceChargeAmount ?? 0
+        discountAmount = parsed.discountAmount ?? 0
+        scannedReceiptTotal = parsed.amount
         receiptFilename = parsed.receiptFilename
 
         if !parsed.lineItems.isEmpty {
@@ -513,3 +564,52 @@ private struct SplitCameraPickerView: UIViewControllerRepresentable {
         }
     }
 }
+
+private struct EditSplitItemSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name: String
+    @State private var amount: Double
+
+    let onSave: (String, Double) -> Void
+
+    init(item: SplitLineItem, onSave: @escaping (String, Double) -> Void) {
+        _name = State(initialValue: item.name)
+        _amount = State(initialValue: item.amount)
+        self.onSave = onSave
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount > 0
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Detail Item") {
+                    TextField("Nama item", text: $name)
+                    CurrencyTextField(title: "Harga", amount: $amount)
+                }
+            }
+            .navigationTitle("Ubah Item")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Batal") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Simpan") {
+                        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !cleaned.isEmpty, amount > 0 else { return }
+                        onSave(cleaned, amount)
+                        HapticManager.impact(.light)
+                        dismiss()
+                    }
+                    .disabled(!canSave)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+

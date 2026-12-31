@@ -38,12 +38,14 @@ Aplikasi pencatat keuangan pribadi native iOS untuk pengguna Indonesia. Dibangun
 
 ### 3. Smart Scan Struk & Screenshot (Offline OCR)
 - Ambil foto dari **Kamera** atau pilih dari **Galeri (`PhotosPicker`)**.
-- Menggunakan **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate`, rekonstruksi baris 2-kolom berbasis koordinat (`boundingBox`), serta dukungan orientasi EXIF kamera sepenuhnya di perangkat tanpa internet.
+- Menggunakan **Apple Vision (`VNRecognizeTextRequest`)** dengan `recognitionLevel = .accurate`, pelurusan otomatis untuk struk miring (`deskew` berbasis sudut teks & rasio aspek), rekonstruksi baris multi-kolom berbasis koordinat, serta dukungan orientasi EXIF kamera sepenuhnya di perangkat tanpa internet.
+- **Format Struk Kompleks:** Mendukung struk kasir standar, restoran 3 kolom (`Qty | Item | Harga Satuan | Total`), minimarket 2 baris per item, serta screenshot pesan-antar online (**GoFood / GrabFood / ShopeeFood**) termasuk ongkos kirim, biaya layanan, dan diskon/promo.
 - **Auto-Deteksi Lengkap:** `ReceiptParserService` mengekstrak nominal total (membedakan desimal akhir seperti `100.000,00`, `100,000.00`, dan `100.000,-` dari pemisah ribuan `100.000` / `100,000`), biaya transfer (`Biaya Transfer`, `Biaya Admin`, `BI-FAST`), tanggal & jam Indonesia, nama merchant/pengirim, tipe transaksi, hingga **auto-pilih dompet** (`BCA`, `Mandiri`, `BRI`, `BNI`, `GoPay`, `OVO`, `DANA`, `ShopeePay`, `QRIS`) dan **auto-pilih kategori** (`Indomaret`, `Alfamart`, `Grab`, `Gojek`, `PLN`, dan lainnya).
 
 ### 4. Split Bill & Talangan (Piutang)
-- Scan struk makan bareng langsung dari tombol **Kamera / Pilih Struk** di dalam layar **Split Bill & Talangan** (daftar item, pajak PB1/PPN, dan *service charge* otomatis dibaca dari struk) atau input secara manual.
-- Bagi tiap item ke peserta yang sesuai dengan perhitungan pajak dan *service charge* proporsional.
+- Scan struk makan bareng langsung dari tombol **Kamera / Pilih Struk** di dalam layar **Split Bill & Talangan** (daftar item, pajak PB1/PPN, *service charge* / ongkir, dan diskon/promo otomatis dibaca dari struk) atau input secara manual.
+- **Fleksibel & Mudah Dikoreksi:** Ketuk nama peserta pada tiap item untuk membagi porsi bersama, gunakan tombol **Pecah Nx** untuk memecah item multi-jumlah menjadi satuan, atau ketuk nama/harga item untuk langsung mengubahnya.
+- **Proporsional & Terverifikasi:** Pajak, biaya layanan/ongkir, dan diskon/promo dibagi secara proporsional, dilengkapi indikator kecocokan antara total Split Bill dan total asli pada struk.
 - Porsi Anda masuk sebagai **Pengeluaran**, sedangkan porsi teman dicatat sebagai **Talangan / Piutang** yang tampil di Dashboard.
 - Saat teman melunasi, ketuk **Lunas** dan pilih dompet penerima: saldo bertambah otomatis tanpa mengubah statistik pemasukan atau pengeluaran bulanan.
 

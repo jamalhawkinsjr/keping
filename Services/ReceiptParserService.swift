@@ -27,6 +27,7 @@ struct ParsedReceiptData: Equatable, Sendable {
     var lineItems: [ParsedReceiptLineItem] = []
     var taxAmount: Double? = nil
     var serviceChargeAmount: Double? = nil
+    var discountAmount: Double? = nil
     var adminFee: Double? = nil
 }
 
@@ -85,6 +86,11 @@ final class ReceiptParserService: Sendable {
             ],
             sumAll: true
         )
+        let discountAmount = extractCharge(
+            from: lines,
+            keywords: ["diskon", "discount", "potongan", "voucher", "hemat", "promo", "disc ", "disc."],
+            sumAll: true
+        )
         let adminFee = extractCharge(from: lines, keywords: ["biaya transfer", "biaya admin", "biaya bi-fast", "biaya transaksi", "admin fee", "biaya"])
         let lineItems = extractLineItems(from: lines)
 
@@ -100,6 +106,7 @@ final class ReceiptParserService: Sendable {
             lineItems: lineItems,
             taxAmount: taxAmount,
             serviceChargeAmount: serviceAmount,
+            discountAmount: discountAmount,
             adminFee: adminFee
         )
     }

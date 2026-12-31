@@ -268,6 +268,7 @@ final class KepingCoreTests: XCTestCase {
         let parsed = ReceiptParserService.shared.parseLines(lines)
         XCTAssertEqual(parsed.amount, 60_000)
         XCTAssertEqual(parsed.taxAmount, 5_946)
+        XCTAssertEqual(parsed.discountAmount, 5_000)
         XCTAssertEqual(parsed.suggestedCategoryHint, "Belanja Harian")
         XCTAssertEqual(parsed.lineItems.count, 3)
         XCTAssertEqual(parsed.lineItems.map(\.name), [
@@ -296,11 +297,28 @@ final class KepingCoreTests: XCTestCase {
         let parsed = ReceiptParserService.shared.parseLines(lines)
         XCTAssertEqual(parsed.amount, 73_000)
         XCTAssertEqual(parsed.serviceChargeAmount, 16_000)
+        XCTAssertEqual(parsed.discountAmount, 15_000)
         XCTAssertEqual(parsed.suggestedWalletHint, "GoPay")
         XCTAssertEqual(parsed.suggestedCategoryHint, "Makan & Minum")
         XCTAssertEqual(parsed.lineItems.count, 2)
         XCTAssertEqual(parsed.lineItems.map(\.name), ["2x Paket Geprek Leleh", "Es Teh Manis"])
         XCTAssertEqual(parsed.lineItems.map(\.amount), [64_000, 8_000])
+
+        let me = SplitParticipant(name: "Saya", isSelf: true)
+        let rani = SplitParticipant(name: "Rani", isSelf: false)
+        let splitItems = [
+            SplitLineItem(name: "2x Paket Geprek Leleh", amount: 64_000, assignedParticipantIDs: [me.id, rani.id]),
+            SplitLineItem(name: "Es Teh Manis", amount: 8_000, assignedParticipantIDs: [me.id])
+        ]
+        let shares = SplitBillService.calculateShares(
+            items: splitItems,
+            participants: [me, rani],
+            tax: parsed.taxAmount ?? 0,
+            serviceCharge: parsed.serviceChargeAmount ?? 0,
+            discount: parsed.discountAmount ?? 0
+        )
+        let totalSplit = shares.reduce(0.0) { $0 + $1.total }
+        XCTAssertEqual(totalSplit, 73_000, accuracy: 2.0)
     }
 
     func testHeavilyTiltedReceiptWithSeparateCurrencyBlocksAndHyphenatedNames() {

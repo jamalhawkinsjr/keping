@@ -18,7 +18,7 @@ struct SplitShareResult: Identifiable, Equatable {
     let participant: SplitParticipant
     let subtotal: Double
     let extraShare: Double
-    var total: Double { subtotal + extraShare }
+    var total: Double { max(0, subtotal + extraShare) }
     var id: UUID { participant.id }
 }
 
@@ -27,7 +27,8 @@ enum SplitBillService {
         items: [SplitLineItem],
         participants: [SplitParticipant],
         tax: Double,
-        serviceCharge: Double
+        serviceCharge: Double,
+        discount: Double = 0
     ) -> [SplitShareResult] {
         var subtotals: [UUID: Double] = [:]
         for p in participants {
@@ -45,15 +46,15 @@ enum SplitBillService {
         }
 
         let totalSubtotal = subtotals.values.reduce(0, +)
-        let totalExtra = max(0, tax) + max(0, serviceCharge)
+        let netExtra = max(0, tax) + max(0, serviceCharge) - max(0, discount)
 
         return participants.map { participant in
             let sub = subtotals[participant.id] ?? 0
             let extra: Double
             if totalSubtotal > 0 {
-                extra = totalExtra * (sub / totalSubtotal)
+                extra = netExtra * (sub / totalSubtotal)
             } else if !participants.isEmpty {
-                extra = totalExtra / Double(participants.count)
+                extra = netExtra / Double(participants.count)
             } else {
                 extra = 0
             }
